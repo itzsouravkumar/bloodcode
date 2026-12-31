@@ -1,0 +1,145 @@
+/// Isolated display observer. Never send global input or acquire the screen
+/// outside the single visible window owned by our own temporary child.
+namespace displaybench
+
+@repr(C, nopad)
+@derive(Copy)
+struct Rect { x: f64, y: f64, w: f64, h: f64 }
+
+@repr(C, nopad)
+@derive(Copy)
+struct Range { start: i64, size: i64 }
+
+extern service Mac {
+    fn screen() -> u8 = "CGPreflightScreenCaptureAccess"
+    fn post() -> u8 = "CGPreflightPostEventAccess"
+    fn windows(options: u32, relative: u32) -> u64 = "CGWindowListCopyWindowInfo"
+    fn count(list: u64) -> i64 = "CFArrayGetCount"
+    fn item(list: u64, index: i64) -> u64 = "CFArrayGetValueAtIndex"
+    fn string(allocator: u64, @ptr bytes: [u8], length: i64, enc: u32, external: u8) -> u64 = "CFStringCreateWithBytes"
+    fn value(dict: u64, key: u64) -> u64 = "CFDictionaryGetValue"
+    fn integer(value: u64, kind: i64, mut out: i64) -> u8 = "CFNumberGetValue"
+    fn release(object: u64) = "CFRelease"
+    fn image(move area: Rect, options: u32, id: u32, flags: u32) -> u64 = "CGWindowListCreateImage"
+    fn width(image: u64) -> u64 = "CGImageGetWidth"
+    fn height(image: u64) -> u64 = "CGImageGetHeight"
+    fn stride(image: u64) -> u64 = "CGImageGetBytesPerRow"
+    fn depth(image: u64) -> u64 = "CGImageGetBitsPerPixel"
+    fn source(image: u64) -> u64 = "CGImageGetDataProvider"
+    fn data(provider: u64) -> u64 = "CGDataProviderCopyData"
+    fn len(data: u64) -> i64 = "CFDataGetLength"
+    fn copy(data: u64, move range: Range, @ptr mut out: [u8]) = "CFDataGetBytes"
+}
+
+fn number(dict: u64, key: str) -> i64 needs { Mac } {
+    if dict == 0 { return -1 }
+    let name = Mac.string(0, key, key.len().to_i64(), 0x08000100, 0)
+    if name == 0 { return -1 }
+    defer Mac.release(name)
+    let value = Mac.value(dict, name)
+    let out: i64 = 0
+    if value == 0 || Mac.integer(value, 4, mut out) == 0 { return -1 }
+    out
+}
+
+@derive(Copy)
+struct Window { id: u32, x: i64, y: i64, w: i64, h: i64 }
+
+fn locate(pid: u64) -> Option<Window> needs { Mac } {
+    let list = Mac.windows(1, 0)
+    if list == 0 { return .None }
+    defer Mac.release(list)
+    let name = "kCGWindowBounds"
+    let key = Mac.string(0, name, name.len().to_i64(), 0x08000100, 0)
+    if key == 0 { return .None }
+    defer Mac.release(key)
+    for i in 0..Mac.count(list) {
+        let item = Mac.item(list, i)
+        if number(item, "kCGWindowOwnerPID") != pid.to_i64() || number(item, "kCGWindowLayer") != 0 { continue }
+        let b = Mac.value(item, key)
+        let w = number(b, "Width")
+        let h = number(b, "Height")
+        let id = number(item, "kCGWindowNumber")
+        if w >= 500 && h >= 300 && id > 0 {
+            return .Some(Window { id: id.to_u32(), x: number(b, "X"), y: number(b, "Y"), w, h })
+        }
+    }
+    .None
+}
+
+fn grab(w: Window, mut pixels: Vec<u8>) -> bool needs { Mac } {
+    let r = Rect { x: (w.x + w.w / 2 - 96).to_f64(), y: (w.y + 146).to_f64(), w: 192.0, h: 128.0 }
+    let image = Mac.image(r, 8, w.id, 17)
+    if image == 0 { return false }
+    defer Mac.release(image)
+    if Mac.width(image) != 192 || Mac.height(image) != 128 || Mac.depth(image) != 32 || Mac.stride(image) != 768 { return false }
+    let provider = Mac.source(image)
+    if provider == 0 { return false }
+    let data = Mac.data(provider)
+    if data == 0 { return false }
+    defer Mac.release(data)
+    let len = Mac.len(data)
+    if len != pixels.len().to_i64() { return false }
+    Mac.copy(data, Range { start: 0, size: len }, mut pixels)
+    true
+}
+
+fn run() -> u8 needs { std.sys.Fs, std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio, Mac } fails { std.sys.IoError } {
+    let folder = std.r#test.TempDir.new_in("/private/tmp", "bloodcode-visual")?
+    defer folder.close_quiet()
+    let path = folder.join("measure.txt")?
+    let text = ""
+    for i in 0..4000 {
+        text.push("line $i    ")
+        text.push(std.text.repeat(if i % 2 == 0 { "WX" } else { "im" }, 65))
+        text.push("\n")
+    }
+    std.sys.write_text(path, text)?
+    let bin = std.sys.Fs.resolve("build/Bloodcode.app/Contents/MacOS/Bloodcode")?
+    let cmd = std.sys.command(bin)
+    cmd.args = [path.clone()]
+    let opts = std.sys.SpawnOptions.piped()
+    opts.stderr = .Null
+    opts.stdout = .Null
+    let child = std.sys.spawn_io(cmd, opts)?
+    defer { child.abort() }
+    std.time.sleep(std.time.millis(1600))
+    let .Some(w) = locate(child.pid().to_u64()) else { return 4 }
+    let a = Vec.filled(192 * 128 * 4, 0u8)
+    let b = Vec.filled(192 * 128 * 4, 0u8)
+    std.sys.Stdio.eprintln("window ${w.w} by ${w.h}")
+    if !grab(w, mut b) { return 5 }
+    let seconds = std.num.parse_u64(std.sys.Env.arg(0) ?? "") ?? 25
+    let baseline = std.sys.Clock.wall().ns
+    let timer = std.time.Timer.start()
+    std.sys.Stdio.eprintln("at_us,elapsed_us,changed_pixels")
+    while timer.elapsed_ms() < std.num.min(seconds, 120) * 1000 {
+        if (child.try_wait() ?? .Some(.Unknown)).is_some() { return 7 }
+        let start = timer.elapsed_ns()
+        if !grab(w, mut a) { std.sys.Stdio.eprintln("No eligible window samples"); return 5 }
+        let elapsed = timer.elapsed_ns()
+        let changed: u64 = 0
+        for i in 0..(192 * 128) {
+            let p = i * 4 + 1
+            if (a[p].to_i64() - b[p].to_i64()).abs() > 24 { changed += 1 }
+        }
+        let at = baseline / 1000 + (elapsed / 1000).to_i64()
+        std.sys.Stdio.eprintln("$at,${(elapsed - start) / 1000},$changed")
+        std.mem.swap(mut a, mut b)
+        if elapsed - start < 1000000 { std.time.sleep(std.time.millis(1)) }
+    }
+    let active: u64 = 0
+    for ch in a { if ch != 0 { active += 1 } }
+    if active == 0 { return 6 }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Mac } {
+        let screen = Mac.screen()
+        let post = Mac.post()
+        std.sys.Stdio.eprintln("macOS preflight  screen=$screen  events=$post")
+        if screen == 0 { return 77 }
+        run() ?? 2
+    }
+}

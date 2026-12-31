@@ -1,0 +1,5 @@
+app,kind,trial,elapsed_ns,changed_pixels,polls
+Zed,idle,0,800462000,0,548
+Zed,failed-x,1,0,0,434
+Zed,failed-backspace,2,0,0,497
+Zed,failed-x,3,0,0,488

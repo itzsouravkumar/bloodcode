@@ -1,0 +1,128 @@
+namespace website
+
+fn glyphs() -> str {
+    let out = "<svg class='word' aria-label='Bloodcode' viewBox='0 0 668 86' fill='currentColor'>"
+    let x:u64 = 0
+    for ch in ["B","L","O","O","D","C","O","D","E"] {
+        let shape = match ch {
+            "B" => "M0 0H54L66 12V32L56 42 67 53V74L55 86H0ZM17 16V35H46L49 32V19L46 16ZM17 51V70H47L50 67V54L47 51Z"
+            "L" => "M0 0H17V70H63V86H0Z"
+            "O" => "M13 0H54L67 13V73L54 86H13L0 73V13ZM21 16L17 20V66L21 70H46L50 66V20L46 16Z"
+            "D" => "M0 0H48L67 19V67L48 86H0ZM17 16V70H40L50 60V26L40 16Z"
+            "C" => "M13 0H54L67 13V28H50V20L46 16H21L17 20V66L21 70H46L50 66V58H67V73L54 86H13L0 73V13Z"
+            _ => "M0 0H65V16H17V35H59V51H17V70H65V86H0Z"
+        }
+        out.push("<path transform='translate($x)' fill-rule='evenodd' d='$shape'/>")
+        x += 75
+    }
+    out.push("</svg>")
+    move out
+}
+
+// Original contour study. A tapered forearm, five digit paths and the
+// underlying phalanges are expanded into fine nested strokes at build time.
+fn hand() -> str {
+    let out = r#"<svg class='radiograph' viewBox='0 0 500 430' fill='none' aria-hidden='true'>
+<defs>
+<filter id='etch' x='-20%' y='-20%' width='140%' height='140%'>
+<feTurbulence type='fractalNoise' baseFrequency='.016 .055' numOctaves='3' seed='14' result='n'/>
+<feDisplacementMap in='SourceGraphic' in2='n' scale='8' xChannelSelector='R' yChannelSelector='G'/></filter>
+<filter id='dust'><feTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter>
+<g id='palm' stroke='currentColor' stroke-linejoin='round' stroke-linecap='round'>
+<path d='M-90 267Q56 266 119 209C170 170 197 143 251 142L340 115Q359 106 379 103L449 93C494 88 496 117 457 126L401 142Q345 159 301 181L342 192Q369 200 376 231L395 279Q406 321 375 306L345 261 300 244L311 279 301 342Q293 368 274 352L263 290 232 265 222 289 203 333Q182 360 170 333L173 303 154 285Q135 295 112 317L41 421 -72 510' stroke-width='3'/>
+<path d='M142 195Q192 113 248 75L290 34Q314 19 317 48Q312 73 284 97L259 143M172 226Q209 153 266 155L315 134M264 183Q270 213 302 244M152 282L187 269 224 238M226 259Q237 241 252 211M299 182L264 187'/>
+<path d='M-80 318Q91 257 132 221T226 150M-56 396Q58 342 117 273T256 174M-51 431Q34 372 105 304T250 193M-50 341Q52 318 130 245L211 198M147 211Q155 255 191 269M138 222Q139 263 176 274'/>"#
+    for i in 1..=6 {
+        let dy = (i*2).to_i64()
+        out.push("<path opacity='.68' transform='translate(0 $dy)' d='M-50 269Q60 256 130 199L234 141 330 117Q403 97 462 95M-55 342Q76 300 150 222Q201 176 280 168L386 130 463 108M130 204Q189 117 247 82L294 35M250 191L346 208Q364 218 385 293M232 228Q296 259 290 341M162 278Q201 268 185 332'/>")
+    }
+    let bones = [
+        "M-60 306Q41 283 125 221Q113 232 132 241Q53 289 -60 360Z",
+        "M-40 390L132 254Q148 246 151 267L-40 451Z",
+        "M154 222Q165 198 252 162Q269 163 258 180L175 224Z",
+        "M269 156L344 128Q361 124 357 139L277 172Q264 175 269 156Z",
+        "M366 122L411 111 417 124 371 139Q360 134 366 122Z",
+        "M425 110Q452 95 470 106Q459 118 427 123Z",
+        "M172 175L248 93 265 104 209 148Z",
+        "M255 85L300 43Q315 50 271 95Z",
+        "M270 197L348 212 344 235 274 218Z",
+        "M352 223Q368 218 376 266L364 267Z",
+        "M372 271L381 267 389 300Q381 306 372 271Z",
+        "M235 244L252 232 293 273 274 284Z",
+        "M277 292L294 287 287 341Q276 358 277 292Z",
+        "M186 279L205 272Q207 310 185 333Z"
+    ]
+    for bone in bones {
+        out.push("<path d='$bone' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/>")
+        for j in 1..4 { out.push("<path d='$bone' transform='translate(-$j ${j*2})' opacity='.67'/>") }
+    }
+    out.push("</g></defs><g filter='url(#etch)'><use href='#palm'/><use href='#palm' transform='translate(-6 3)' opacity='.52'/></g></svg>")
+    move out
+}
+
+// One projection for all three modules. Keep each leader attached to the
+// same corner throughout the scroll animation.
+fn plates() -> str {
+    let out = r##"<svg class="stack" viewBox="0 0 748 776" role="img" aria-label="Keyboard events, the editable text buffer and background jobs on three separate layers">
+<defs>
+<linearGradient id="alloy" x2="1" y2="1"><stop stop-color="#50121e"/><stop offset=".35" stop-color="#200e17"/><stop offset=".68" stop-color="#100a10"/><stop offset="1" stop-color="#6f0e22"/></linearGradient>
+<linearGradient id="edge"><stop stop-color="#861327"/><stop offset=".56" stop-color="#3b0913"/><stop offset=".57" stop-color="#ff3e54"/><stop offset=".58" stop-color="#800d24"/><stop offset="1" stop-color="#340a19"/></linearGradient>
+<linearGradient id="cap" x2=".2" y2="1"><stop stop-color="#81303b"/><stop offset="1" stop-color="#310e19"/></linearGradient>
+<pattern id="mesh" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 10V0H10" fill="none" stroke="#ff919b" stroke-opacity=".2" stroke-width=".55"/></pattern>
+<g id="deck"><path d="M-200 90v14l300 135 200-90v-14l-200 90Z" fill="url(#edge)" stroke="#fb5569"/><path d="M-200 100l300 135 200-90" fill="none" stroke="#ffa3b2" opacity=".4"/>
+<g transform="matrix(1 .45 -1 .45 0 0)">
+<rect width="300" height="200" fill="url(#alloy)" stroke="#ff6474" stroke-width="2"/>
+<rect x="5" y="5" width="290" height="190" fill="url(#mesh)" stroke="#b43047"/>
+<path d="M8 10h5m-2-2v5M286 10h5m-2-2v5M8 190h5m-2-2v5M286 190h5m-2-2v5" stroke="#ffb6bd"/>
+</g></g>
+<g id="processor">
+<rect x="102" y="52" width="96" height="96" fill="#130a0d" stroke="#c44252"/>
+<rect x="110" y="60" width="80" height="80" fill="url(#cap)" stroke="#ffb0b0"/>
+<rect x="116" y="66" width="68" height="68" fill="#260918" stroke="#ff5567"/>
+<path d="M150 77l20 26h-40ZM131 106h38l-4 6h-30ZM138 115h24l-5 5h-14Z" fill="#ff3049"/></g>
+</defs>
+<g stroke="#d75c6e" stroke-dasharray="3 6" opacity=".65"><path d="M264 20v492M64 110v492M564 155v492M364 245v492"/></g>"##
+    for i in 0..3 {
+        let y = 512-i*246
+        let name = match i { 2 => "Input", 1 => "Buffer", _ => "Worker" }
+        let n = 3-i
+        out.push("<g transform='translate(264 $y)'><g class='plate p$i'><use href='#deck'/><g transform='matrix(1 .45 -1 .45 0 0)' font-family='Plex,monospace'>")
+        if i == 2 {
+            out.push("<rect x='17' y='18' width='266' height='163' stroke='#c2414d' fill='#13090c'/>")
+            let rows = ["1 2 3 4 5 6 7 8 9 0 - +","Q W E R T Y U I O P [ ]","A S D F G H J K L : ↵","Z X C V B N M , . /"]
+            for j in 0..4 {
+                let x = 23+j*6
+                for key in rows[j].split(" ") {
+                    let fill = if key == "X" { "#f42343" } else { "url(#cap)" }
+                    out.push("<g transform='translate($x ${27+j*30})'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='$fill' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>$key</text></g>")
+                    x += 21
+                }
+            }
+            out.push("<g fill='url(#cap)' stroke='#ff6172'><rect x='34' y='147' width='29' height='22'/><rect x='68' y='147' width='26' height='22'/><rect x='99' y='147' width='111' height='22'/><rect x='215' y='147' width='26' height='22'/><rect x='246' y='147' width='25' height='22'/></g><path d='M138 161h34' stroke='#ffbcbc'/>")
+        } else if i == 1 {
+            out.push("<rect x='18' y='16' width='264' height='168' stroke='#e04a60' fill='#150b12'/><path d='M18 39H282M46 39V184' stroke='#822736'/><path d='M18 17H121' stroke='#ff4357' stroke-width='3'/><text x='31' y='31' font-size='11' fill='#f7c9cf'>main.py</text><rect x='47' y='104' width='234' height='19' fill='#631225'/>")
+            let lines = ["from pathlib import Path","","def read(path):","    data = Path(path)","    return data.read_text()","","print(read('app.py'))"]
+            for j in 0..lines.len() {
+                let top = 59+j*19
+                let tone = if j == 2 || j == 0 { "#ff667f" } else { "#f3c4c6" }
+                out.push("<text x='29' y='$top' font-size='10' fill='#b4727c'>${j+1}</text><text x='55' y='$top' xml:space='preserve' font-size='12' fill='$tone'>${lines[j]}</text>")
+            }
+            out.push("<path d='M208 106v15' stroke='#ff2441' stroke-width='3'/><path d='M271 55v50' stroke='#7b303d' stroke-width='5'/>")
+        } else {
+            for pin in 0..12 {
+                let a = 111+pin*7
+                let b = 61+pin*7
+                let off = 19+pin%4*6
+                let color = if pin%3 == 0 { "#ff6776" } else { "#a02f47" }
+                out.push("<path d='M$a 53V35l-14-14M$a 147v16l14 14M102 $b H${60+off}l-17-17H20M198 $b H${242-off}l17 17H280' fill='none' stroke='$color' stroke-width='1.1'/><path d='M$a 47v9M$a 144v9M96 $b h9M195 $b h9' stroke='#ffc3c5' stroke-width='3'/>")
+            }
+            out.push("<use href='#processor'/>")
+            for pin in 0..6 {
+                out.push("<g transform='translate(${24+pin%3*113} ${21+pin/3*138})'><rect width='22' height='16' fill='#280f17' stroke='#ff6d81'/><path d='M3 5h15M3 11h15' stroke='#ffc4ce'/></g>")
+            }
+        }
+        out.push("</g><g fill='none' stroke='#ff7285' stroke-width='1.6'><path d='M272 122l47-48h24M273 110l-1 12 12-1'/></g><text x='354' y='55' font-size='14' font-family='Plex,monospace' fill='#ff7083'>0$n</text><text x='354' y='83' font-size='24' font-family='Plex,monospace' fill='#fff0f2'>$name</text></g></g>")
+    }
+    out.push("</svg>")
+    move out
+}

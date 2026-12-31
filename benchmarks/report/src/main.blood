@@ -1,0 +1,181 @@
+/// Read the comparison driver's fixed schema. Only complete, paired trials
+/// contribute. A grouped median contains three independent observations per
+/// column. Trial zero is a first launch and remains separate from the medians.
+namespace benchreport
+
+const HEADER: str = "app,workload,trial,first_window_us,sample_ms,processes,accounted,rss_KiB,footprint_bytes,cpu_us,idle_wakeups,pageins,disk_read_bytes,disk_write_bytes"
+
+struct Sample {
+    app: str
+    task: str
+    trials: Vec<Vec<u64>> = []
+}
+
+fn parse(csv: str) -> Option<Vec<Sample>> {
+    let lines = csv.trim().split("\n")
+    if lines.len() != 97 || lines[0] != HEADER { return .None }
+    let groups: Vec<Sample> = []
+    for task in ["small", "large", "project", "stdlib"] {
+        for app in ["Bloodcode", "Zed", "VS Code"] {
+            let group = Sample { app: app.clone(), task: task.clone() }
+            for trial in 0..4 {
+                let first: Vec<u64> = []
+                let last: Vec<u64> = []
+                for i in 1..lines.len() {
+                    let fields = lines[i].split(",")
+                    if fields.len() != 14 { return .None }
+                    if fields[0] != app || fields[1] != task || fields[2] != "$trial" { continue }
+                    let nums: Vec<u64> = []
+                    for k in 3..14 {
+                        let n = std.num.parse_u64(fields[k]) ?? std.u64.MAX
+                        if n > 100000000000000 { return .None }
+                        nums.push(n)
+                    }
+                    if nums[0] == 0 || nums[2] == 0 || nums[2] != nums[3] || nums[5] == 0 { return .None }
+                    if nums[1] == 6000 && first.is_empty() { first = move nums }
+                    else if nums[1] == 8000 && last.is_empty() { last = move nums }
+                    else { return .None }
+                }
+                if first.is_empty() || last.is_empty() || first[0] != last[0] { return .None }
+                group.trials.push(move last)
+            }
+            groups.push(move group)
+        }
+    }
+    .Some(move groups)
+}
+
+fn Sample.center(g: Sample, col: u64) -> u64 {
+    let values: Vec<u64> = [g.trials[1][col], g.trials[2][col], g.trials[3][col]]
+    values.sort()
+    values[1]
+}
+
+fn scaled(n: u64, unit: u64, decimals: u64) -> str {
+    let factor = if decimals == 2 { 100u64 } else { 10u64 }
+    let rounded = (n * factor + unit / 2) / unit
+    let rem = rounded % factor
+    let pad = if decimals == 2 && rem < 10 { "0" } else { "" }
+    "${rounded / factor}.$pad$rem"
+}
+
+fn metrics(rows: Vec<Sample>) -> str {
+    let out = "app,workload,first_profile_ms,return_ms,footprint_MiB,cpu_seconds,rss_MiB,processes,idle_wakeups,pageins,read_MiB,write_MiB\n"
+    for g in rows {
+        out.push("${g.app},${g.task},${scaled(g.trials[0][0], 1000, 1)},${scaled(g.center(0), 1000, 1)}")
+        out.push(",${scaled(g.center(5), 1048576, 1)},${scaled(g.center(6), 1000000, 2)},${scaled(g.center(4), 1024, 1)}")
+        out.push(",${g.center(2)},${g.center(7)},${g.center(8)},${scaled(g.center(9), 1048576, 2)},${scaled(g.center(10), 1048576, 2)}\n")
+    }
+    move out
+}
+
+fn graph(groups: Vec<Sample>) -> str {
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 878' width='1200' height='878' role='img' aria-labelledby='title description'>\n"
+    svg.push("<title id='title'>Bloodcode, Zed and VS Code on four workloads</title>")
+    svg.push("<desc id='description'>Three returning launches for each editor and workload. Each metric has its own linear scale starting at zero. The first visible window can precede editor readiness.</desc>")
+    svg.push("<style>text{font-family:system-ui,-apple-system,sans-serif;fill:#f7f3f2;font-size:15px;font-variant-numeric:tabular-nums}.head{font-size:32px;font-weight:350;letter-spacing:-.04em;fill:#ffffff}.k{font-weight:500;fill:#ffffff}.sub{fill:#b6a9ae;font-size:12px;font-family:monospace}.num{font:500 13px monospace;text-anchor:end;fill:#f2e7ea}.tag{font:500 12px monospace;letter-spacing:.14em;fill:#ff5a6b}</style>")
+    svg.push("<rect width='1200' height='878' fill='#080708'/>")
+    svg.push("<text class='tag' x='36' y='34'>BLOODCODE   /   EARLIER SUITE</text><text x='1164' y='34' class='num'>Returning sessions  /  3 trials</text>")
+    svg.push("<text class='head' x='36' y='74'>Editor launch benchmarks</text>")
+    svg.push("<text x='36' y='102' class='sub'>Median by workload   ·   Shared zero-based scale per column   ·   Shorter bars mean less time or memory</text>")
+    let cols = [0u64, 5u64, 6u64]
+    let titles = ["First window (ms)", "Footprint at 8 s (MiB)", "CPU through 8 s (s)"]
+    let units = [1000u64, 1048576u64, 1000000u64]
+    let colors = ["#e31c35", "#9f2336", "#542230"]
+    let labels = ["56 KB file", "11.2 MB file", "1,000 files", "Blood std"]
+    let notes = ["1,000 lines", "200,000 lines", "20 directories", "681 files"]
+    for j in 0..4 {
+        let y = 162 + j * 154
+        svg.push("<path d='M36 $y H1164' stroke='#433539'/>")
+        svg.push("<text class='k' x='36' y='${y + 67}'>${labels[j]}</text><text class='sub' x='36' y='${y + 91}'>${notes[j]}</text>")
+        for k in 0..3 {
+            let top = y + 38 + k * 39
+            let lbl_fill = if k == 0 { " fill='#ff9aa5'" } else { "" }
+            svg.push("<text x='180' y='${top + 6}'$lbl_fill>${groups[3 * j + k].app}</text>")
+        }
+    }
+    for i in 0..3 {
+        let x = 298 + i * 300
+        let col = cols[i]
+        svg.push("<text class='k' x='$x' y='140'>${titles[i]}</text>")
+        let max_value: u64 = 1
+        for g in groups { max_value = std.num.max(max_value, g.center(col)) }
+        for j in 0..groups.len() {
+            let y = 192 + j / 3 * 154 + j % 3 * 39
+            let number = groups[j].center(col)
+            let value = scaled(number, units[i], if i == 2 { 2 } else { 1 })
+            let width = scaled(number * 187, max_value, 1)
+            svg.push("<rect x='$x' y='$y' width='187' height='14' fill='#1b1215'/>")
+            svg.push("<rect x='$x' y='$y' width='$width' height='14' fill='${colors[j % 3]}'/>")
+            svg.push("<text class='num' x='${x + 263}' y='${y + 12}'>$value</text>\n")
+        }
+    }
+    svg.push("<path d='M36 778 H1164' stroke='#433539'/><text class='sub' x='36' y='812'>Timing ends at the first visible window. File loading, indexing and input readiness may still be in progress.</text>")
+    svg.push("<text class='sub' x='36' y='839'>Footprint and CPU are sums over live processes. Separate test profiles, one initial launch per editor and workload excluded.</text></svg>")
+    move svg
+}
+
+fn summarize_times(csv: str) -> Option<str> {
+    let lines = csv.trim().split("\n")
+    if lines.len() != 766 || lines[0] != "operation,trial,elapsed_ns" { return .None }
+    let result = "operation,n,p50_ns,p95_ns,max_ns\n"
+    let at: u64 = 1
+    for name in ["file_11MB_open", "file_11MB_serialize_save", "std_scan", "std_search_miss",
+        "blood_hover", "blood_definition", "blood_documentSymbol", "c_hover", "c_definition",
+        "c_documentSymbol", "c_completion", "type_offscreen_submit", "scroll_offscreen_submit"] {
+        let times: Vec<u64> = []
+        let count = if name.ends_with("_submit") { 300u64 } else { 15u64 }
+        for i in 1..=count {
+            let row = lines[at].split(",")
+            if row.len() != 3 || row[0] != name || row[1] != "$i" { return .None }
+            let n = std.num.parse_u64(row[2]) ?? 0
+            if n == 0 { return .None }
+            times.push(n)
+            at += 1
+        }
+        times.sort()
+        result.push("$name,$count,${times[(count - 1) / 2]},${times[(count * 95 - 1) / 100]},${times[count - 1]}\n")
+    }
+    .Some(move result)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let path = std.sys.Env.arg(0) ?? "build/suite.csv"
+        if path == "--paired" { return paired_chart() ?? 30 }
+        if path == "--updated-interaction" { return observed(true) ?? 11 }
+        if path == "--interaction" { return observed() ?? 11 }
+        if path == "--interaction-v4" { return observed_v4() ?? 11 }
+        if path == "--performance" { return mac_chart(DIR) ?? 12 }
+        if path == "--performance-v4" { return mac_chart(V4) ?? 12 }
+        if path == "--launch" { return launch_chart(DIR) ?? 13 }
+        if path == "--updated-launch" { return launch_chart(PAIRS) ?? 13 }
+        if path == "--operations" {
+            let file = std.sys.Env.arg(1) ?? "build/operations.csv"
+            let .Some(summary) = summarize_times(std.sys.Fs.read_text(file) ?? "") else { return 5 }
+            std.sys.write_text("build/percentiles.csv", summary) catch { std.sys.IoError { .. } => return 6 }
+            std.sys.Stdio.eprintln(summary)
+            return 0
+        }
+        let csv = std.sys.Fs.read_text(path) ?? ""
+        let .Some(rows) = parse(csv) else {
+            std.sys.Stdio.eprintln("Expected 48 complete launch pairs with full process accounting")
+            return 2
+        }
+        let table = metrics(rows)
+        let chart = graph(rows)
+        std.sys.write_text("build/medians.csv", table) catch { std.sys.IoError { .. } => return 3 }
+        std.sys.write_text("build/benchmarks.svg", chart) catch { std.sys.IoError { .. } => return 4 }
+        std.sys.Stdio.eprintln(table)
+        0
+    }
+}
+
+test "exclude the first launch and keep units precise" {
+    let s = Sample { app: "x", task: "y", trials: [[999], [2], [1], [42]] }
+    assert s.center(0) == 2
+    assert scaled(127455, 1000, 1) == "127.5"
+    assert scaled(1030000, 1000000, 2) == "1.03"
+    assert parse("incomplete").is_none()
+    assert summarize_times("operation,trial,elapsed_ns").is_none()
+}

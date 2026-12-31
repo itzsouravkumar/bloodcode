@@ -1,0 +1,69 @@
+namespace bloodcode
+
+test "graphemes tabs preferred visual column and newline undo" {
+    let e = Editor.load("é🙌\tA\nb\n0123456789")
+    e.horizontal(true)
+    assert e.sel.head.col == 3
+    e.horizontal(true)
+    e.erase(false)
+    assert e.data.line(0) == "é\tA"
+    e.undo()
+    e.horizontal(true, .{ edge: true })
+    let col = e.column()
+    assert col == 8
+    e.vertical(true)
+    assert e.sel.head.col == 1
+    e.vertical(true)
+    assert e.sel.head.col == col
+    e.goto(2)
+    e.erase(false)
+    assert e.data.line(1) == "b0123456789"
+    e.undo()
+    assert e.data.rows() == 3
+}
+
+test "wrapped find replace and comments" {
+    let e = Editor.load("abc def\n  abc")
+    assert e.find_next("abc")
+    assert e.find_next("abc")
+    assert e.sel.head.row == 1
+    assert e.find_next("abc")
+    e.insert("xyz")
+    assert e.data.text() == "xyz def\n  abc"
+    e.place(Point {})
+    e.place(e.data.end(), true)
+    e.comment("// ")
+    assert e.data.text() == "// xyz def\n//   abc"
+    e.comment("// ")
+    assert e.data.text() == "xyz def\n  abc"
+}
+
+test "pair insertion, overtyping and deletion are reversible" {
+    let e = Editor.load("")
+    e.type_character("(")
+    assert e.data.text() == "()"
+    assert e.sel.head.col == 1
+    e.undo()
+    assert e.data.text() == ""
+    e.redo()
+    assert e.sel.head.col == 1
+    e.type_character(")")
+    assert e.data.text() == "()"
+    assert e.sel.head.col == 2
+    e.horizontal(false)
+    e.erase(false)
+    assert e.data.text() == ""
+}
+
+test "word jumps, line edges and scroll limits" {
+    let e = Editor.load("one  two\nthree")
+    e.horizontal(true, .{ word: true })
+    assert e.sel.head.col == 3
+    e.horizontal(true, .{ word: true, extend: true })
+    assert e.selected() == "  two"
+    e.horizontal(false, .{ edge: true })
+    assert e.sel.head == Point {}
+    assert scroll_at(0, -1, 20, 5) == 0
+    assert scroll_at(10, 100, 20, 5) == 15
+    assert scroll_at(8, 1, 3, 20) == 0
+}

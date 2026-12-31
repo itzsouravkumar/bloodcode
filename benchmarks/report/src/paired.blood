@@ -1,0 +1,61 @@
+namespace benchreport
+
+const PAIRS: str = "benchmarks/results/v3"
+
+fn paired_chart() -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let status = std.sys.Fs.read_text("$PAIRS/status.txt")?
+    if status.trim().split("\n").len() != 8 { return 30 }
+    let table = "measurement,unit,baseline_n,updated_n,baseline,updated\n"
+    let names = ["quick_open","document_miss","scroll_cpu","type_cpu","long_line_edit_undo"]
+    let counts = [50u64,100,1000,1000,500]
+    let fields: Vec<Vec<u64>> = [[],[],[],[],[],[],[],[],[],[]]
+    for version in ["original","candidate"] {
+        let app = if version == "original" { "before" } else { "after" }
+        let cpu: Vec<Vec<u64>> = [[],[],[],[],[]]
+        let viewdata = Observed {}
+        for round in 1..=4 {
+            let rows = std.sys.Fs.read_text("$PAIRS/$version-$round.csv")?.trim().split("\n")
+            if rows.len() != 2651 || rows[0] != "operation,trial,elapsed_ns" { return 31 }
+            let pos: u64 = 1
+            for j in 0..5 {
+                for trial in 1..=counts[j] {
+                    let f = rows[pos].split(",")
+                    if f.len() != 3 || f[0] != names[j] || value(f[1]) != trial { return 32 }
+                    let time = value(f[2])
+                    if time == 0 || time > 10000000000 { return 33 }
+                    cpu[j].push(time)
+                    pos += 1
+                }
+            }
+            if !status.contains("$round $app 0\n") { return 34 }
+            if !viewdata.add_text("Bloodcode",std.sys.Fs.read_text("$PAIRS/$app-$round.csv")?) { return 35 }
+        }
+        for j in 0..5 { fields[j].push(stat(cpu[j],50)) }
+        fields[5].push(stat(viewdata.x,50))
+        fields[6].push(stat(viewdata.x,95))
+        fields[7].push(stat(viewdata.back,50))
+        fields[8].push(stat(viewdata.fps_milli,50))
+        fields[9].push(stat(viewdata.intervals,95))
+    }
+    let svg = sheet("Bloodcode before and after", "Four alternating pairs per host    /    macOS CPU preparation and Linux ARM64 software display", "Same workloads and driver per pair. CPU times end before submission. Observed rates count changes on Xvfb.")
+    let titles = ["Quick Open","Document miss","Scroll preparation","Typing preparation","Long line edit + undo","Visible insertion","Insertion p95","Visible backspace","Scroll updates","Frame gap p95"]
+    let sizes = [200u64,400,4000,4000,2000,80,80,80,12,0]
+    for i in 0..10 {
+        let unit = if i < 5 { "µs" } else if i == 8 { "FPS" } else { "ms" }
+        let div = if i < 5 || i == 8 { 1000u64 } else { 1000000u64 }
+        let n = if i == 9 { "pooled" } else { "${sizes[i]}" }
+        table.push("${titles[i]},$unit,$n,$n,${scaled(fields[i][0],div,2)},${scaled(fields[i][1],div,2)}\n")
+    }
+    let keys = [0u64,4,2,3,5,8]
+    let notes = ["10,000 paths","100,000-byte line","CPU only, 200,000 source lines","CPU only, 200,000 source lines","Median of 80 key events on Xvfb","12 runs on Xvfb, higher is better"]
+    for j in 0..6 {
+        let i = keys[j]
+        let unit = if i == 5 { "ms" } else if i == 8 { "FPS" } else { "µs" }
+        panel(mut svg,j,"${titles[i]}   ·   $unit",notes[j],["Previous","Updated"],fields[i],if i == 5 { 1000000 } else { 1000 })
+    }
+    svg.push("</svg>")
+    std.sys.write_text("$PAIRS/changes.csv",table)?
+    std.sys.write_text("$PAIRS/changes.svg",svg)?
+    std.sys.Stdio.eprintln(table)
+    0
+}

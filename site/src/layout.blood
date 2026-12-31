@@ -1,0 +1,77 @@
+namespace website
+
+fn layout() -> str {
+    r##"<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bloodcode — A native editor for every language</title>
+<meta name="description" content="Create projects in any language with a native editor written in Blood. Compare local performance measurements with Zed and VS Code.">
+<meta name="theme-color" content="#080708"><link rel="icon" href="assets/mark.svg">
+<link rel="preload" href="assets/light.woff2" as="font" type="font/woff2" crossorigin>
+<style>@STYLE@</style></head>
+<body id="top">
+<header><nav class="wrap" aria-label="Main"><a class="brand" href="#top">@MARK@ Bloodcode</a>
+<div class="links"><a href="#editor">Editor</a><a href="#features">Features</a><a href="#inside">Architecture</a><a href="#bench">Benchmarks</a><a href="#faq">FAQ</a></div>
+<a class="source" href="@REPO@">@git-branch@ GitHub @arrow-up-right@</a></nav></header>
+<main>
+<section class="hero">
+<div class="art" aria-hidden="true">@HANDS@<svg class="radiograph opposite" viewBox="0 0 500 430" fill="none"><g filter="url(#etch)"><use href="#palm"/><use href="#palm" transform="translate(-6 3)" opacity=".52"/></g></svg></div>
+<svg class="grain" aria-hidden="true"><rect width="100%" height="100%" filter="url(#dust)"/></svg>
+<div class="intro wrap">
+<div class="kicker"><i></i> Developer preview &nbsp; 0.0.1</div>
+<h1>@WORD@</h1>
+<p>A native editor for every language.<br>Written in Blood. Built for your toolchain.</p>
+<div class="actions"><a href="#build" class="button primary">@arrow-down@ Download</a>
+<a class="button" href="#bench">@chart-no-axes-column@ Benchmarks</a></div>
+</div>
+<section id="editor" class="ide" aria-label="Interactive editor preview">
+<div class="chrome">@MARK@ Bloodcode <span class="divider"></span>@panel-left@<span class="filefind">@search@ Search files <small>⌘ P</small></span>
+<span class="tools">@check@ Check @play@ @settings-2@</span></div>
+<div class="workspace"><aside><strong>Explorer</strong><div>@chevron-down@ @folder-open@ bloodcode</div>
+<div class="indent">@chevron-down@ @folder-open@ src</div>
+<label for="f1">@file-code-2@ main.blood</label><label for="f2">@file-code-2@ index.blood</label>
+<label for="f3">@file-code-2@ worker.py</label><label for="f4">@file-code-2@ client.ts</label>
+<div class="indent">@file-code-2@ package.blood</div></aside>
+<div class="buffer">
+<input type="radio" id="f1" name="file" checked><label for="f1">@file-code-2@ main.blood @x@</label>
+<input type="radio" id="f2" name="file"><label for="f2">@file-code-2@ index.blood @x@</label>
+<input type="radio" id="f3" name="file"><label for="f3">@file-code-2@ worker.py @x@</label>
+<input type="radio" id="f4" name="file"><label for="f4">@file-code-2@ client.ts @x@</label>
+<div class="doc three"><div>src &nbsp; / &nbsp; worker.py</div><pre>@SAMPLE3@</pre></div>
+<div class="doc four"><div>src &nbsp; / &nbsp; client.ts</div><pre>@SAMPLE4@</pre></div>
+<div class="doc one"><div>src &nbsp; / &nbsp; main.blood</div><pre>@SAMPLE1@</pre></div>
+<div class="doc two"><div>src &nbsp; / &nbsp; workspace &nbsp; / &nbsp; index.blood</div><pre>@SAMPLE2@</pre></div>
+</div></div><div class="status">@git-branch@ main &nbsp; @check@ Ready <span>UTF-8 &nbsp; LF &nbsp; @code-xml@ <i class="lang"></i></span></div></section><div class="veil" aria-hidden="true"></div>
+</section>
+<div class="frame wrap">
+@FEATURES@
+<section id="inside" class="inside">
+<div class="cutaway">@STACK@</div>
+<div class="explain"><h2>Inside the editor</h2>
+<article>@keyboard@<h3>Input</h3><p>The native window takes keyboard, pointer and composition events. The editor redraws the visible lines as you work.</p></article>
+<article>@layers@<h3>Text buffer</h3><p>Lines on either side of the editing position live in two stacks. Undo records changes, while the lexer keeps checkpoints every 32 lines.</p></article>
+<article>@cpu@<h3>Background worker</h3><p>File reads, search and compiler tasks run off the UI thread. Between jobs the worker builds compact filters to skip files that cannot match a query.</p></article></div>
+</section>
+<section id="bench"><div class="sectionhead"><h2>Benchmark highlights</h2><a href="report.html">Full report @arrow-up-right@</a></div>
+<div class="plots">@CHARTS@</div></section>
+<section class="build" id="build"><div><h2>Get Bloodcode</h2>
+<a class="download" href="downloads/Bloodcode-macos-arm64.dmg" download>@arrow-down@ macOS · Apple Silicon · DMG · @DMG@ MiB</a>
+<a class="download" href="downloads/Bloodcode-linux-arm64.tar.gz" download>@arrow-down@ Linux · ARM64 · TAR.GZ · @TARGZ@ MiB</a>
+<p>Developer preview. The macOS DMG is ad hoc signed and not notarized yet.</p>
+<div class="install-links"><a href="platforms.html">Platform guide @arrow-up-right@</a><a href="downloads/SHA256SUMS.txt">Checksums @arrow-up-right@</a><a href="report.html#installation-size">Installation sizes @arrow-up-right@</a></div></div>
+<div class="install"><h3>Opening on macOS</h3><p>If Gatekeeper says Apple could not verify the preview DMG, open <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong> — or run these commands in Terminal:</p>
+<pre>xattr -dr com.apple.quarantine ~/Downloads/Bloodcode-macos-arm64.dmg</pre>
+<p class="install-note">After dragging <strong>Bloodcode.app</strong> to Applications:</p>
+<pre>xattr -dr com.apple.quarantine /Applications/Bloodcode.app
+open /Applications/Bloodcode.app</pre></div></section>
+<section id="faq"><h2>FAQ</h2><div>
+<details><summary>Which languages can I use? @plus@</summary><p>Create a project with ⌘⇧N or Ctrl+Shift+N. Edit UTF-8 source in any language and run your toolchain in the terminal. Built-in compiler commands target Blood. Optional language servers support C, C++, Rust, Go, Python, JavaScript, TypeScript and Swift.</p></details>
+<details><summary>What can I do with this preview? @plus@</summary><p>Open a folder, edit multiple tabs, search across files, run the Blood compiler and navigate diagnostics. A terminal and read-only Git views are built in.</p></details>
+<details><summary>Can I change the editor appearance? @plus@</summary><p>Use ⌘, or Ctrl, to open Settings. Choose the Blood or light theme, adjust the accent, change fonts or hide line numbers and the sidebar.</p></details>
+<details><summary>Does it run VS Code extensions? @plus@</summary><p>There is no extension host. Bloodcode talks directly to the Blood language server and clangd. Language tools run on request in trusted workspaces.</p></details>
+<details><summary>How were the results measured? @plus@</summary><p>The <a href="report.html">test report</a> includes workloads, sample counts, limitations and raw measurements for each editor.</p></details>
+<details><summary>What happens when I open a project? @plus@</summary><p>The editor reads files locally. See the <a href="security.html">security guide</a> for details. Running a build, shell, Git or language server requires workspace approval. Review unfamiliar projects before granting access.</p></details>
+</div></section>
+<footer><a class="brand" href="#top">@MARK@ Bloodcode</a><a href="data.html">Raw data @arrow-up-right@</a><a href="@REPO@">GitHub @arrow-up-right@</a></footer>
+</div></main></body></html>"##
+}

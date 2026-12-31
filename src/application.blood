@@ -1,0 +1,269 @@
+namespace bloodcode
+
+const HEADER: f32 = 48.0
+const TOP: f32 = 120.0
+const STATUS: f32 = 27.0
+const LINE: f32 = 22.0
+const TAB: f32 = 158.0
+const TREE_Y: f32 = 124.0
+const OUTPUT_ROW: f32 = 21.0
+
+@derive(Copy, Eq)
+enum Mode { Edit, Commands, Files, Find, Replace, Goto, Search, Complete, OpenPath, FolderPath, SavePath, Trust, Discard, Settings, NewProject }
+
+@derive(Copy, Eq)
+enum Drag { None, Selection, Sidebar, Panel }
+
+struct State {
+    tokens: Vec<TokenRow> = []
+    started: Option<std.time.Timer> = .None
+    console: Console = Console {}
+    compiler: str
+    project: Project
+    tabs: Vec<Document>
+    active: u64 = 0
+    first_tab: u64 = 0
+    tree_top: u64 = 0
+    width: f32 = 1180.0
+    height: f32 = 760.0
+    sidebar: f32 = 244.0
+    hide_tree: bool = false
+    panel: f32 = 196.0
+    show_output: bool = false
+    report: Report = Report { title: "Output" }
+    output_top: u64 = 0
+    note: str = "Ready"
+    mode: Mode = .Edit
+    input: str = ""
+    needle: str = ""
+    choices: Vec<Hit> = []
+    suggestions: Vec<Hit> = []
+    choice: u64 = 0
+    drag: Drag = .None
+    wheel: f32 = 0.0
+    pointer_x: f32 = 0.0
+    pointer_y: f32 = 0.0
+    prefs: Preferences = Preferences {}
+    pref_changed: bool = false
+    light: bool = false
+    cell: f32 = 8.43
+    pending: std.VecDeque<Job> = std.VecDeque.new()
+    outstanding: u64 = 0
+    opening: bool = false
+    confirm: str = ""
+    trusted: str = ""
+    index_root: str = ""
+    discard_all: bool = false
+    requested_root: str = ""
+    requested_action: str = ""
+    quit: bool = false
+    preedit: str = ""
+}
+
+fn State.new(compiler: str) -> State {
+    State { compiler: compiler.clone(), project: Project { root: "" }, tabs: [Document.new("", "")] }
+}
+
+fn State.side(s: State) -> f32 { if s.hide_tree { 0.0 } else { s.sidebar } }
+fn State.bottom(s: State) -> f32 { s.height - STATUS - (if s.show_output { s.panel } else { 0.0 }) }
+fn State.rows(s: State) -> u64 { std.num.max(1.0, (s.bottom() - TOP) / LINE).to_u64() }
+fn State.cols(s: State) -> u64 { std.num.max(1.0, (s.width - s.side() - 92.0) / s.cell).to_u64() }
+fn State.tab_count(s: State) -> u64 { std.num.max(1.0, (s.width - s.side() - 40.0) / TAB).to_u64() }
+fn State.reveal(mut s: State) {
+    let rows = s.rows()
+    let cols = s.cols()
+    let n = s.tab_count()
+    s.tabs[s.active].edit.reveal(rows, cols)
+    if s.active < s.first_tab { s.first_tab = s.active }
+    if s.active >= s.first_tab + n { s.first_tab = s.active + 1 - n }
+}
+
+fn State.any_dirty(s: State) -> bool {
+    for d in s.tabs { if d.edit.dirty() { return true } }
+    false
+}
+
+fn State.saving(s: State) -> bool {
+    for d in s.tabs { if d.saving { return true } }
+    false
+}
+
+fn State.blank(s: State) -> bool {
+    s.tabs.len() == 1 && s.tabs[0].path.is_empty() && !s.tabs[0].edit.dirty() && !s.tabs[0].saving
+}
+
+fn State.add(mut s: State, move doc: Document) {
+    if s.blank() { s.tabs.clear() }
+    s.active = s.tabs.len()
+    s.tabs.push(move doc)
+    s.reveal()
+}
+
+fn State.close_tab(mut s: State) {
+    if s.saving() { s.note = "Wait for the save to finish"; return }
+    let _ = s.tabs.remove(s.active) catch { NotFound {} => return }
+    if s.tabs.is_empty() { s.tabs.push(Document.new("", "")) }
+    s.tokens.clear()
+    s.active = std.num.min(s.active, s.tabs.len() - 1)
+    s.reveal()
+}
+
+fn State.scan(mut s: State, path: str, open_first: bool) {
+    s.opening = open_first
+    s.note = "Reading workspace…"
+    if open_first { s.index_root = path.clone() }
+    else if path != s.index_root { s.index_root = "" }
+    s.pending.push_back(.Scan(path.clone(), s.index_root == path))
+}
+
+fn State.show(mut s: State, move report: Report) {
+    s.console.shown = false
+    s.console.focused = false
+    s.report = move report
+    s.show_output = true
+    s.output_top = 0
+    s.reveal()
+}
+
+fn State.jump(mut s: State, hit: Hit) {
+    if hit.path.is_empty() { return }
+    for i in 0..s.tabs.len() {
+        if s.tabs[i].path != hit.path { continue }
+        s.active = i
+        if !hit.label.is_empty() {
+            let row = std.num.min(hit.row, s.tabs[i].edit.data.rows() - 1)
+            let line = s.tabs[i].edit.data.line(row)
+            let col = if hit.utf16 { utf16_to_cells(line, hit.col) } else { hit.col }
+            s.tabs[i].edit.goto(row, col)
+        }
+        s.reveal()
+        return
+    }
+    s.pending.push_back(.Open(hit.clone()))
+    s.note = "Opening…"
+}
+
+fn utf16_to_cells(line: str, units: u64) -> u64 {
+    let at: u64 = 0
+    let width: u64 = 0
+    while at < line.len() && width < units {
+        let d = std.text.decode_char(line, at)
+        width += if d.len == 4 { 2 } else { 1 }
+        at += d.len
+    }
+    cells(line[0..at])
+}
+
+fn State.receive(mut s: State, move reply: Reply) {
+    match move reply {
+        .Created(folder) => {
+            if folder.is_empty() { s.note = "Cannot create project. Choose a new folder in an existing directory." }
+            else { s.scan(folder, true) }
+        }
+        .Listed(project) => {
+            if s.project.root != project.root { s.trusted = ""; s.tokens.clear() }
+            s.project = move project
+            s.tree_top = 0
+            s.note = if s.project.truncated { "Partial index" } else if s.project.unreadable > 0 { "Some folders inaccessible" } else { "Ready" }
+            if s.opening {
+                let first = s.project.start_file()
+                if !first.is_empty() { s.jump(Hit { path: move first }) }
+            }
+            s.opening = false
+        }
+        .Loaded(hit, result) => {
+            if move result is .Some(doc) {
+                let existing = for tab in s.tabs { if tab.path == doc.path { break true } } else { false }
+                if !existing { s.add(move doc) }
+                s.jump(hit)
+                s.note = "Ready"
+            } else { s.note = "Cannot open · expected UTF-8 file up to 32 MiB" }
+        }
+        .Written(index, rev, path, stamp) => {
+            s.tabs[index].saving = false
+            if stamp.is_some() {
+                let fresh = s.tabs[index].path != path
+                s.tabs[index].path = path.clone()
+                s.tabs[index].title = std.path.file_name(path) ?? path.clone()
+                s.tabs[index].language = syntax_name(path)
+                s.tabs[index].checkpoints.clear()
+                s.tabs[index].stamp = stamp
+                s.tabs[index].edit.saved = rev
+                s.note = "Saved"
+                if fresh {
+                    let root = if s.project.root.is_empty() { std.path.parent(path) ?? "" } else { s.project.root.clone() }
+                    s.scan(root, false)
+                }
+            } else {
+                s.show(Report { title: "Save blocked · file changed or could not be written", failed: true,
+                    rows: [Hit { path: "", label: "Your edits are still open. Use Save As to write a new file." }] })
+                s.note = "Save failed"
+            }
+        }
+        .Suggestions(path, rev, at, report) => {
+            if !(s.mode is .Complete) { return }
+            let d: view Document = s.tabs[s.active]
+            if d.path != path || d.edit.revision != rev || d.edit.sel.head != at { return }
+            if report.failed || report.rows.is_empty() { s.note = "Using local completion"; return }
+            s.suggestions = move report.rows
+            s.choices_for()
+            s.note = "Language server and local completion"
+        }
+        .Output(report) => {
+            if report.jump && !report.rows.is_empty() && s.trusts_project() && s.under_root(report.rows[0].path) {
+                s.jump(report.rows[0])
+            }
+            s.note = if report.failed { "Review output" } else { "Ready" }
+            s.show(move report)
+        }
+    }
+}
+
+fn State.save(mut s: State, save_as: bool) needs { ui.desktop.Host } {
+    let doc = s.tabs[s.active]
+    if doc.saving { return }
+    let path = doc.path.clone()
+    if save_as || path.is_empty() {
+        if std.os.target() is .Linux { s.prompt(.SavePath); return }
+        let pick = ui.desktop.save_file(.{ default_name: .Some(if path.is_empty() { "main.blood" } else { doc.title.clone() }) }) ?? .None
+        let .Some(chosen) = pick else { return }
+        path = chosen.clone()
+    }
+    s.save_to(path)
+}
+
+fn State.save_to(mut s: State, path: str) {
+    let doc = s.tabs[s.active]
+    if doc.saving || path.is_empty() { return }
+    let req = Save { path: path.clone(), expected: if path == doc.path { doc.stamp } else { .None },
+        revision: doc.edit.revision, tab: s.active, text: doc.edit.data.text() }
+    s.pending.push_back(.SaveFile(move req))
+    s.tabs[s.active].saving = true
+    s.note = "Saving…"
+}
+
+fn State.inspect(mut s: State, method: str) {
+    let doc = s.tabs[s.active]
+    if doc.path.is_empty() { s.note = "Open a source file first"; return }
+    if !s.trusts_project() { s.note = "Enable tools for this folder first"; return }
+    if !s.under_root(doc.path) { s.note = "Open this file’s project to use its tools"; return }
+    let at = doc.edit.sel.head
+    let line = doc.edit.data.line(at.row)
+    let units = std.sys.utf8_to_utf16_nul(line[0..at.col]).len() - 1
+    let text = doc.edit.data.text()
+    if text.len() > 1024 * 1024 { s.note = "LSP limit is 1 MiB"; return }
+    s.pending.push_back(.Inspect(Probe { language: doc.language.clone(), compiler: s.compiler.clone(), root: s.project.root.clone(), path: doc.path.clone(),
+        text: move text, method: method.clone(), row: at.row, units, byte_col: at.col, revision: doc.edit.revision }))
+    s.note = "Querying language server…"
+}
+
+fn State.trusts_project(s: State) -> bool {
+    !s.project.root.is_empty() && s.project.root == s.trusted
+}
+
+fn State.under_root(s: State, path: str) -> bool {
+    if s.project.root.is_empty() || !std.path.OsPath.from_str(path).is_absolute() { return false }
+    let root = portable_path(std.path.normalize(s.project.root))
+    let parent = if root.ends_with("/") { root.clone() } else { "$root/" }
+    portable_path(std.path.normalize(path)).starts_with(parent)
+}

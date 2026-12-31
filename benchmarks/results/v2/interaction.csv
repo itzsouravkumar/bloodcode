@@ -1,0 +1,4 @@
+editor,insert_p50_ms,insert_p95_ms,backspace_p50_ms,backspace_p95_ms,fps_p50,frame_gap_p95_ms,first_read_ms,all_read_ms,wheel_events,scroll_polls,frame_gaps
+Bloodcode,24.51,28.29,24.19,32.06,35.65,66.78,195.52,196.72,1616,7176,962
+Zed,19.89,65.45,19.59,89.79,40.65,46.81,186.15,193.91,1620,13234,1029
+VSCode,17.85,277.99,17.54,196.40,29.33,63.57,4308.13,4315.15,1620,10776,1016

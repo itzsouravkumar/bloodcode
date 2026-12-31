@@ -1,0 +1,28 @@
+export type Project = {
+  name: string
+  files: string[]
+}
+
+export function byExtension(project: Project) {
+  const groups = new Map<string, string[]>()
+
+  for (const path of project.files) {
+    const extension = path.split(".").pop() ?? ""
+    const group = groups.get(extension) ?? []
+
+    group.push(path)
+    groups.set(extension, group)
+  }
+
+  return groups
+}
+
+export function describe(project: Project) {
+  const groups = byExtension(project)
+
+  return {
+    name: project.name,
+    extensions: [...groups.keys()],
+    total: project.files.length
+  }
+}

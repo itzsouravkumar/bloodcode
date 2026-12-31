@@ -1,0 +1,125 @@
+name: Desktop previews
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            arch: macos-arm64
+          - os: ubuntu-24.04
+            arch: linux-x86_64
+            gpu: x86_64
+            sdk_sha: 6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b
+            gpu_sha: 95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a
+          - os: ubuntu-24.04-arm
+            arch: linux-arm64
+            gpu: aarch64
+            sdk_sha: 657610f36a2c0b04148a651f2f1308f58ef304e11f2991a4b7e0ad2207db1bce
+            gpu_sha: 015fcdf1dbae82e614a783cc38017e5399ae0927a889fe9b69c9b664bc61b47a
+          - os: windows-2025
+            arch: windows-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      BLOOD_JOBS: 4
+      BLOOD_PKG_OFFICIAL_REPO: ${{ github.workspace }}/.toolchain/blood
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: anomalyco/blood
+          ref: c3b7430d145ebedb7248e0b92a86780d14c8c211
+          path: .toolchain/blood
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Apple Silicon
+        if: runner.os == 'macOS'
+        env:
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          make deps check lint test package benchmark-check website
+          git diff --exit-code docs
+          cp packaging/INSTALL.txt build/
+          if [ -n "$MACOS_SIGNING_IDENTITY" ]; then
+            # Developer ID signature, hardened runtime and notarization let
+            # Gatekeeper open the download without a quarantine override.
+            codesign --force --deep --options runtime --timestamp --sign "$MACOS_SIGNING_IDENTITY" build/Bloodcode.app
+            codesign --verify --strict --deep build/Bloodcode.app
+            ditto -c -k --keepParent build/Bloodcode.app Bloodcode-notarize.zip
+            cp packaging/INSTALL.txt build/dmg-install.txt
+            xcrun notarytool submit Bloodcode-notarize.zip --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
+            xcrun stapler staple build/Bloodcode.app
+            ditto -c -k --keepParent build/Bloodcode.app Bloodcode-macos-arm64.zip
+            xcrun stapler staple Bloodcode-macos-arm64.zip
+          else
+            # Ad hoc preview: document the Gatekeeper override in INSTALL.txt.
+            ditto -c -k --keepParent build/Bloodcode.app Bloodcode-macos-arm64.zip
+          fi
+          hdiutil create -volname Bloodcode -srcfolder build/Bloodcode.app -ov -format UDZO Bloodcode-macos-arm64.dmg
+          if [ -n "$MACOS_SIGNING_IDENTITY" ]; then
+            codesign --force --sign "$MACOS_SIGNING_IDENTITY" --timestamp Bloodcode-macos-arm64.dmg
+            xcrun notarytool submit Bloodcode-macos-arm64.dmg --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
+            xcrun stapler staple Bloodcode-macos-arm64.dmg
+          else
+            codesign --force --sign - Bloodcode-macos-arm64.dmg
+          fi
+      - name: Native Linux with Vulkan
+        if: runner.os == 'Linux'
+        env:
+          BLOOD_CC: clang-19
+          BLOOD_CPU: generic
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-19 lld-19 libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev libharfbuzz-dev libfontconfig-dev libfreetype-dev mesa-vulkan-drivers patchelf xvfb xauth fonts-dejavu-core
+          curl -fLsS --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-${{ matrix.arch }}.tar.gz -o sdk.tar.gz
+          curl -fLsS --retry 3 https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-${{ matrix.gpu }}-release.zip -o gpu.zip
+          echo "${{ matrix.sdk_sha }}  sdk.tar.gz" | sha256sum -c -
+          echo "${{ matrix.gpu_sha }}  gpu.zip" | sha256sum -c -
+          mkdir -p .toolchain/sdk
+          tar xzf sdk.tar.gz -C .toolchain/sdk
+          sudo unzip -o gpu.zip 'include/*' 'lib/libwgpu_native.so' -d /usr/local
+          sudo ldconfig
+          make deps check lint test linux
+          xvfb-run -a build/Bloodcode/bloodcode --startup
+          cp packaging/INSTALL.txt build/Bloodcode/
+          tar czf Bloodcode-${{ matrix.arch }}.tar.gz -C build Bloodcode
+      - name: Windows x64 with MSVC and Windows SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $vs = & 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe' -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          Import-Module (Join-Path $vs 'Common7\Tools\Microsoft.VisualStudio.DevShell.dll')
+          Enter-VsDevShell -VsInstallPath $vs -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          $env:BLOOD_CC = 'C:\Program Files\LLVM\bin\clang.exe'
+          $env:BLOOD_CPU = 'x86-64'
+          Invoke-WebRequest 'https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-windows-x86_64.zip' -OutFile sdk.zip
+          if ((Get-FileHash sdk.zip).Hash -ne '096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b') { throw 'SDK digest mismatch' }
+          Expand-Archive sdk.zip .toolchain/sdk
+          $blood = (Get-ChildItem .toolchain/sdk -Recurse -File -Filter blood.exe | Select-Object -First 1).FullName
+          & $blood pkg fetch
+          & $blood check
+          & $blood lint
+          New-Item -ItemType Directory Bloodcode | Out-Null
+          & $blood build --release -o Bloodcode/Bloodcode.exe
+          Copy-Item .toolchain/blood/LICENSE,.toolchain/blood/THIRD-PARTY-NOTICES.md,.toolchain/blood/UNICODE-LICENSE.txt,packaging/INSTALL.txt Bloodcode
+          Compress-Archive Bloodcode Bloodcode-windows-x86_64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bloodcode-${{ matrix.arch }}
+          path: Bloodcode-${{ matrix.arch }}.*
+          if-no-files-found: error

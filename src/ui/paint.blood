@@ -1,0 +1,170 @@
+/// Direct GPU instance submission. No widget or retained node per token.
+namespace bloodcode
+
+@derive(Copy)
+struct Colors {
+    paper: u32 = 0x0e0d10
+    bar: u32 = 0x151215
+    panel: u32 = 0x121114
+    well: u32 = 0x211d21
+    rule: u32 = 0x332b30
+    ink: u32 = 0xece6e7
+    dim: u32 = 0xb2a7ad
+    muted: u32 = 0x887e87
+    accent: u32 = 0xff4055
+    tint: u32 = 0x401720
+    selection: u32 = 0x642637
+    current: u32 = 0x23171c
+    green: u32 = 0x9ed7ac
+    ice: u32 = 0xf9b1ad
+    gold: u32 = 0xedbd83
+    purple: u32 = 0xd6afcf
+}
+
+fn palette(light: bool) -> Colors {
+    if !light { return Colors {} }
+    Colors {
+        paper: 0xffffff, bar: 0xf2f3f6, panel: 0xf7f8fb, well: 0xe6e9f1,
+        rule: 0xd9dce3, ink: 0x252733, dim: 0x525967, muted: 0x666e7e,
+        accent: 0xb92546, tint: 0xfde6ea, selection: 0xc6ddfc, current: 0xf1f5fb,
+        green: 0x267748, ice: 0x165f9a, gold: 0x935012, purple: 0x6c41ad
+    }
+}
+
+fn Colors.code(c: Colors, tone: syntax.Tone) -> u32 {
+    match tone {
+        .Keyword | .Deletion => c.accent
+        .StringLit | .Addition => c.green
+        .Comment => c.muted
+        .Number | .Constant | .Type => c.gold
+        .Function | .Info => c.ice
+        .Operator | .Property => c.purple
+        .Punctuation => c.dim
+        _ => c.ink
+    }
+}
+
+fn box_fill(mut f: ui.engine.FrameBuffers, x: f32, y: f32, w: f32, h: f32, rgb: u32, _radius: f32 = 0.0, overlay: bool = false) {
+    if w <= 0.0 || h <= 0.0 { return }
+    // The Linux rectangular quad shader evaluates rounded corners and borders.
+    // Opaque, square fills only need two solid triangles. Preserve painter order
+    // by using this path consistently for every rectangle in each layer.
+    if std.os.target() is .Linux {
+        let color = ui.Color.from_rgb(rgb,1.0)
+        let flags = if overlay { ui.engine.QUAD_OVERLAY } else { 0 }
+        f.tris.push(ui.engine.tri_solid(x,y, x+w,y, x+w,y+h, color, 1.0,ui.engine.NO_CLIP,flags))
+        f.tris.push(ui.engine.tri_solid(x,y, x+w,y+h, x,y+h, color, 1.0,ui.engine.NO_CLIP,flags))
+        return
+    }
+    f.quads.push(ui.engine.quad(ui.Rect.new(x,y,w,h), ui.Rect.zero(), 0,
+        if overlay { ui.engine.QUAD_OVERLAY } else { 0 }, 0.0, 0.0, ui.Color.from_rgb(rgb, 1.0), ui.Color.clear(), 0.0, 0.0, 0.0, 1.0))
+}
+
+fn label(mut f: ui.engine.FrameBuffers, x: f32, y: f32, width: f32, text: str, color: u32,
+    size: f32 = 13.0, face: u8 = 0, align: u8 = 0, clip: ui.Rect = ui.Rect.zero()) {
+    if width <= 0.0 || text.is_empty() { return }
+    let offset = f.text.len().to_u32()
+    f.text.push_str(text)
+    let rect = ui.Rect.new(x, y, width, 20.0)
+    let bounds = if clip.w == 0.0 { rect } else { clip }
+    f.runs.push(ui.engine.text_run(rect, bounds, offset, text.len().to_u32(), size, face, align,
+        (color >> 16).to_u8(), ((color >> 8) & 255).to_u8(), (color & 255).to_u8(), 255))
+}
+
+fn icon(mut f: ui.engine.FrameBuffers, x: f32, y: f32, symbol: str, color: u32, size: f32 = 14.0) {
+    let offset = f.text.len().to_u32()
+    f.text.push_str(symbol)
+    f.icons.push(ui.engine.icon_symbol(ui.Rect.new(x, y, 20.0, 20.0), ui.Rect.zero(), offset,
+        symbol.len().to_u32(), size, 1, false, (color >> 16).to_u8(), ((color >> 8) & 255).to_u8(), (color & 255).to_u8(), 255))
+}
+
+fn file_icon(mut f: ui.engine.FrameBuffers, x: f32, y: f32, path: str, c: Colors) {
+    if path.ends_with(".blood") || path == "Untitled" { icon(mut f, x, y, "drop.fill", c.accent, 12.0) }
+    else if path.ends_with(".md") { icon(mut f, x, y, "text.alignleft", c.ice, 12.0) }
+    else { icon(mut f, x, y, "doc.text", c.dim, 12.0) }
+}
+
+fn mark(mut f: ui.engine.FrameBuffers, x: f32, y: f32, k: f32, color: u32) {
+    for i in 0..16 {
+        let row = i.to_f32()
+        let width = if i < 10 { 2.0 + row*1.35 } else { 15.0 - (row-10.0)*(row-10.0)*0.34 }
+        if i != 9 && i != 12 { box_fill(mut f, x + (16.0-width)*0.5*k, y+row*k, width*k, k, color) }
+    }
+}
+
+fn header(mut f: ui.engine.FrameBuffers, s: State, c: Colors) {
+    let w = s.width
+    box_fill(mut f, 0.0, 0.0, w, HEADER, c.bar)
+    box_fill(mut f, 0.0, HEADER - 1.0, w, 1.0, c.rule)
+    // Full-size content extends underneath AppKit's traffic lights.
+    mark(mut f, 90.0, 14.0, 1.25, c.accent)
+    label(mut f, 116.0, 14.0, 96.0, "Bloodcode", c.ink, 15.0, ui.FACE_BOLD)
+    icon(mut f, 223.0, 14.0, "sidebar.left", c.dim, 16.0)
+    icon(mut f, 261.0, 14.0, "folder.badge.plus", c.dim, 16.0)
+    let x = std.num.max(300.0, w * 0.5 - 150.0)
+    let field = std.num.min(300.0, w - x - 203.0)
+    box_fill(mut f, x, 9.0, field, 30.0, c.well, 7.0)
+    icon(mut f, x + 8.0, 14.0, "magnifyingglass", c.dim, 12.0)
+    label(mut f, x + 34.0, 14.0, 192.0, "Search files", c.dim)
+    label(mut f, x + field - 47.0, 14.0, 38.0, if std.os.target() is .MacOs { "⌘ P" } else { "Ctrl P" }, c.dim, 12.0, 1, 1)
+    icon(mut f, w - 184.0, 14.0, "checkmark.circle", c.green, 15.0)
+    label(mut f, w - 160.0, 14.0, 58.0, "Check", c.ink, 13.0, 1)
+    icon(mut f, w - 103.0, 14.0, "play.fill", c.accent, 13.0)
+    icon(mut f, w - 66.0, 14.0, "rectangle.bottomthird.inset.filled", c.dim, 15.0)
+    icon(mut f, w - 34.0, 14.0, "command", c.dim, 14.0)
+}
+
+fn sidebar(mut f: ui.engine.FrameBuffers, s: State, c: Colors) {
+    if s.hide_tree { return }
+    let w = s.side()
+    box_fill(mut f, 0.0, HEADER, w, s.height - HEADER - STATUS, c.panel)
+    box_fill(mut f, w - 1.0, HEADER, 1.0, s.height - HEADER - STATUS, c.rule)
+    label(mut f, 17.0, 59.0, w - 130.0, "EXPLORER", c.dim, 11.0, 2)
+    icon(mut f, w - 108.0, 59.0, "doc.badge.plus", c.dim, 13.0)
+    icon(mut f, w - 73.0, 59.0, "magnifyingglass", c.dim, 13.0)
+    icon(mut f, w - 39.0, 59.0, "arrow.clockwise", c.dim, 13.0)
+    let project = std.path.file_name(s.project.root) ?? "Open folder"
+    icon(mut f, 13.0, 94.0, "folder.fill", c.gold, 14.0)
+    label(mut f, 41.0, 94.0, w - 54.0, project, c.ink, 13.0, 2)
+    let active = s.tabs[s.active].path
+    let y = TREE_Y
+    for i in s.tree_top..s.project.visible.len() {
+        if y + 26.0 > s.height - STATUS { break }
+        let item = s.project.entries[s.project.visible[i]]
+        let x = 16.0 + item.level.to_f32() * 14.0
+        let selected = item.path == active
+        if selected { box_fill(mut f, 7.0, y, w - 15.0, 26.0, c.tint, 5.0) }
+        if item.folder {
+            icon(mut f, x - 4.0, y + 3.0, if item.expanded { "chevron.down" } else { "chevron.right" }, c.muted, 9.0)
+            icon(mut f, x + 15.0, y + 3.0, if item.expanded { "folder.open" } else { "folder" }, c.dim, 13.0)
+        } else { file_icon(mut f, x + 15.0, y + 3.0, item.name, c) }
+        label(mut f, x + 42.0, y + 3.0, w - x - 52.0, item.name, if selected { c.accent } else { c.ink })
+        y += 27.0
+    }
+}
+
+fn tabs(mut f: ui.engine.FrameBuffers, s: State, c: Colors) {
+    let left = s.side()
+    let width = s.width - left
+    box_fill(mut f, left, HEADER, width, 39.0, c.panel)
+    box_fill(mut f, left, HEADER + 38.0, width, 1.0, c.rule)
+    let x = left
+    for i in s.first_tab..std.num.min(s.first_tab + s.tab_count(), s.tabs.len()) {
+        let active = i == s.active
+        if active {
+            box_fill(mut f, x, HEADER, TAB, 39.0, c.paper)
+            box_fill(mut f, x, HEADER, TAB, 2.0, c.accent)
+        }
+        box_fill(mut f, x + TAB - 1.0, HEADER, 1.0, 38.0, c.rule)
+        file_icon(mut f, x + 9.0, 58.0, s.tabs[i].title, c)
+        label(mut f, x + 34.0, 58.0, TAB - 65.0, s.tabs[i].title, if active { c.ink } else { c.dim }, 13.0, 1)
+        if s.tabs[i].edit.dirty() { box_fill(mut f, x + TAB - 22.0, 64.0, 8.0, 8.0, c.accent, 4.0) }
+        else { icon(mut f, x + TAB - 29.0, 58.0, "xmark", c.muted, 10.0) }
+        x += TAB
+    }
+    icon(mut f, x + 8.0, 58.0, "plus", c.dim, 13.0)
+    let path = s.tabs[s.active].path
+    let crumb = if path.is_empty() { "Untitled" } else { std.path.relative(s.project.root, path).replace("/", "   ›   ") }
+    label(mut f, left + 19.0, 92.0, width - 36.0, crumb, c.dim, 12.0)
+    box_fill(mut f, left, 114.0, width, 1.0, c.rule)
+}

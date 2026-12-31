@@ -1,0 +1,140 @@
+namespace benchreport
+
+fn mac_chart(dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let rows = std.sys.Fs.read_text("$dir/search.csv")?.trim().split("\n")
+    let worker = std.sys.Fs.read_text("$dir/workers.csv")?.trim().split("\n")
+    if rows.len() != 65 || worker.len() != 17 { return 12 }
+    let svg = sheet("Workspace search and compiler cost", "Bloodcode   /   Apple M4   /   16 GiB   /   macOS   /   Blood 0.0.28", "The editor builds filters between jobs. Search before completion falls back to reading files. Each check uses a fresh source copy.")
+    let table = "metric,group,n,median,min,max\n"
+    let scan: Vec<u64> = []
+    let build: Vec<u64> = []
+    let direct: Vec<u64> = []
+    let warm: Vec<u64> = []
+    let plain: Vec<u64> = []
+    let cases: Vec<str> = ["miss","sparse","common","short"]
+    for idx in 0..4 {
+        let a: Vec<u64> = []
+        let b: Vec<u64> = []
+        for j in 0..16 {
+            let f = rows[1+j*4+idx].split(",")
+            if f.len() != 11 || value(f[0]) != j+1 || f[1] != cases[idx] || f[2] != "684" { return 13 }
+            for k in 3..11 { if value(f[k]) > 120_000_000_000 { return 14 } }
+            if idx == 0 {
+                if f[9] != "0" { return 15 }
+                scan.push(value(f[5]))
+                build.push(value(f[6]))
+                direct.push(value(f[10]))
+            }
+            a.push(value(f[7]))
+            b.push(value(f[8]))
+        }
+        plain.push(stat(a,50))
+        warm.push(stat(b,50))
+        summary(mut table, "no_filter_ms", cases[idx], a, 1000000)
+        summary(mut table, "indexed_ms", cases[idx], b, 1000000)
+    }
+    summary(mut table, "ms","initial_miss",direct,1000000)
+    summary(mut table, "ms","file_list",scan,1000000)
+    summary(mut table, "ms","build_filters",build,1000000)
+    panel(mut svg,0,"First search   ·   median ms","No matches in 684 files   /   16 trials",["No index","Index ready"],[stat(direct,50),warm[0]],1000000)
+    panel(mut svg,1,"Index preparation   ·   median ms","File list plus incremental content filters",["File list","Filters"],[stat(scan,50),stat(build,50)],1000000)
+    let queries: Vec<str> = ["No match","32 matches","200 results","Short query"]
+    panel(mut svg,2,"Direct search   ·   median ms","Paired runs   /   Capped at 200 results",queries,plain,1000000)
+    panel(mut svg,3,"Indexed search   ·   median ms","Same queries   /   Exact results verified",queries,warm,1000000)
+    let mem: Vec<u64> = []
+    let wall: Vec<u64> = []
+    for mode in ["auto","4","2","1"] {
+        let elapsed: Vec<u64> = []
+        let footprint: Vec<u64> = []
+        let rss: Vec<u64> = []
+        for i in 1..worker.len() {
+            let f = worker[i].split(",")
+            if f.len() != 6 || f[1] != "check" { return 16 }
+            if f[0] != "jobs-$mode" { continue }
+            for k in 3..6 { if value(f[k]) == 0 || value(f[k]) > 120_000_000_000 { return 17 } }
+            if value(f[2]) != elapsed.len()+1 { return 18 }
+            elapsed.push(value(f[3]))
+            rss.push(value(f[4]))
+            footprint.push(value(f[5]))
+        }
+        if elapsed.len() != 4 { return 19 }
+        mem.push(stat(footprint,50))
+        wall.push(stat(elapsed,50))
+        summary(mut table,"peak_MiB",mode,footprint,1048576)
+        summary(mut table,"max_RSS_MiB",mode,rss,1048576)
+        summary(mut table,"check_s",mode,elapsed,1000000000)
+    }
+    let labels: Vec<str> = ["Auto","4 workers","2 workers","1 worker"]
+    panel(mut svg,4,"Check   ·   peak MiB","Median peak footprint   /   4 fresh checks each",labels,mem,1048576)
+    panel(mut svg,5,"Check   ·   elapsed seconds","Median wall time   /   Same source and compiler",labels,wall,1000000000)
+    svg.push("</svg>")
+    std.sys.write_text("$dir/performance.csv",table)?
+    std.sys.write_text("$dir/performance.svg",svg)?
+    std.sys.Stdio.eprintln(table)
+    0
+}
+
+fn summary(mut table: str, name: str, label: str, numbers: Vec<u64>, unit: u64) {
+    let v = numbers.clone()
+    v.sort()
+    table.push("$name,$label,${v.len()},${scaled(stat(v,50),unit,2)},${scaled(v[0],unit,2)},${scaled(v[v.len()-1],unit,2)}\n")
+}
+
+fn accounted_launch(f: Vec<str>) -> bool {
+    if f.len() != 14 || f[1] != "stdlib" || f[5] != f[6] { return false }
+    for k in 2..14 {
+        if value(f[k]) > 100_000_000_000_000 { return false }
+    }
+    value(f[2]) <= 3 && value(f[3]) > 0 && value(f[5]) > 0 && value(f[8]) > 0
+}
+
+test "reject malformed or partially accounted launches" {
+    let row = "Bloodcode,stdlib,0,315000,6000,2,2,400,400000,3000,10,0,0,0"
+    assert accounted_launch(row.split(","))
+    assert !accounted_launch(row.replace(",2,2,",",2,1,").split(","))
+    assert !accounted_launch(row.replace("315000","bad").split(","))
+    assert !accounted_launch(row.replace("400000","0").split(","))
+}
+
+fn launch_chart(directory: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let csv = std.sys.Fs.read_text("$directory/stdlib.csv")?
+    let rows = csv.trim().split("\n")
+    if rows.len() != 25 || rows[0] != HEADER { return 20 }
+    let labels: Vec<str> = ["Bloodcode","Zed","VS Code"]
+    let titles = ["First profile   ·   ms", "Returning launch   ·   ms", "Footprint   ·   MiB", "CPU   ·   seconds", "Resident set   ·   MiB", "Idle wakeups   ·   count"]
+    let notes = ["Single launch to first visible window", "Median of three launches to first window", "Process tree after eight seconds", "Process tree through eight seconds", "Sum across processes, includes shared pages", "Process tree through eight seconds"]
+    let columns = [3u64,3,8,9,7,10]
+    let units = [1000u64,1000,1048576,1000000,1024,1]
+    let table = "metric,editor,n,median,min,max\n"
+    let svg = sheet("Opening the Blood standard library", "Apple M4   /   macOS   /   681 source files   /   12 launches   /   Extensions disabled in VS Code", "First window can precede file readiness. Resource panels use returning launches. Editor services vary across products.")
+    for k in 0..6 {
+        let medians: Vec<u64> = []
+        for app in labels {
+            let nums: Vec<u64> = []
+            for trial in 0..4 {
+                let paired: u64 = 0
+                let window: u64 = 0
+                for i in 1..rows.len() {
+                    let f = rows[i].split(",")
+                    if !accounted_launch(f) { return 21 }
+                    if f[0] != app || value(f[2]) != trial { continue }
+                    if f[4] == "6000" && paired == 0 { paired += 1; window = value(f[3]); continue }
+                    if f[4] != "8000" || paired != 1 || window != value(f[3]) { return 22 }
+                    paired += 1
+                    let n = value(f[columns[k]])
+                    if n > 100_000_000_000 { return 23 }
+                    if (k == 0) == (trial == 0) { nums.push(n) }
+                }
+                if paired != 2 { return 24 }
+            }
+            medians.push(stat(nums,50))
+            summary(mut table,titles[k],app,nums,units[k])
+        }
+        panel(mut svg,k,titles[k],notes[k],labels,medians,units[k])
+    }
+    svg.push("</svg>")
+    std.sys.write_text("$directory/launch.csv",table)?
+    std.sys.write_text("$directory/launch.svg",svg)?
+    std.sys.Stdio.eprintln(table)
+    0
+}

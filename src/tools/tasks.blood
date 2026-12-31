@@ -1,0 +1,146 @@
+namespace bloodcode
+
+struct Report {
+    title: str
+    rows: Vec<Hit> = []
+    failed: bool = false
+    jump: bool = false
+}
+
+// Blood compact diagnostics emit " --> path:line:column" after the message.
+fn location(root: str, line: str) -> Option<Hit> {
+    let marker = line.find("--> ") catch { NotFound {} => return .None }
+    let fields = line[(marker + 4)..line.len()].trim().split(":")
+    if fields.len() < 3 { return .None }
+    let n = fields.len()
+    let row = std.num.parse_u64(fields[n - 2]) ?? 0
+    let col = std.num.parse_u64(fields[n - 1]) ?? 0
+    if row == 0 || col == 0 { return .None }
+    let file = fields[0].clone()
+    for i in 1..(n - 2) { file.push(":"); file.push(fields[i]) }
+    let path = if std.path.OsPath.from_str(file).is_absolute() { file.clone() } else { std.path.join(root, file) }
+    .Some(Hit { path: move path, row: row - 1, col: col - 1, label: line.clone() })
+}
+
+fn check_env() -> Option<Vec<str>> needs { std.sys.Env, std.os.Libc } {
+    if std.sys.Env.var("BLOOD_JOBS").is_some() { return .None }
+    let env: Vec<str> = []
+    for (key, value) in std.sys.Env.vars() { env.push("$key=$value") }
+    // Two query/ingest workers bound peak footprint on a full check while
+    // keeping wall time close to the uncapped setting. Explicit BLOOD_JOBS wins.
+    let workers = std.num.clamp(std.os.cpu_count(), 1, 2)
+    env.push("BLOOD_JOBS=$workers")
+    .Some(move env)
+}
+
+fn run_tool(root: str, compiler: str, action: str) -> Report needs { std.sys.Process, std.sys.Env, std.os.Libc } {
+    run_configured(root, compiler, action, check_env())
+}
+
+fn run_configured(root: str, compiler: str, action: str, env: Option<Vec<str>>) -> Report needs { std.sys.Process } {
+    let git = action.starts_with("git ")
+    let cmd = std.sys.command(if git { git_executable() } else { compiler })
+    cmd.cwd = root.clone()
+    if action == "check" { cmd.env = env.clone() }
+    cmd.timeout_ns = 60_000_000_000
+    cmd.args = match action {
+        "git status" => ["--no-pager", "status", "--short", "--branch"]
+        "git diff" => ["--no-pager", "diff", "--no-color", "--no-ext-diff", "--no-textconv"]
+        "git log" => ["--no-pager", "log", "-25", "--oneline"]
+        "check" | "build" | "test" | "lint" => ["--no-color", "--format=compact", action.clone()]
+        _ => return Report { title: "Unknown task", failed: true }
+    }
+    let result = std.sys.run_bytes(cmd, 1024 * 1024) catch {
+        std.sys.IoError { .. } => return Report { title: "Cannot start ${cmd.program}", failed: true }
+    }
+    let label = if git { action.clone() } else { "blood $action" }
+    let report = Report {
+        title: "$label    ·    ${result.status}    ·    ${result.elapsed_ms} ms"
+        failed: !(result.status is .Code { code: 0 })
+    }
+    if result.timed_out { report.title.push("    Timed out") }
+    if result.truncated { report.title.push("    Output exceeded 1 MiB") }
+    let out = result.stdout.to_str() ?? "(binary output)"
+    let err = result.stderr.to_str() ?? "(binary output)"
+    for line in "$out\n$err".lines() {
+        if line.is_empty() { continue }
+        let hit: Option<Hit> = if git { .None } else { location(root, line) }
+        report.rows.push(hit.unwrap_or(Hit { path: "", label: line.clone() }))
+        if report.rows.len() >= 2000 { report.title.push("    First 2000 lines"); break }
+    }
+    move report
+}
+
+enum Job {
+    CreateFolder(str)
+    Scan(str, bool)
+    Open(Hit)
+    SaveFile(Save)
+    Run(str, str, str)
+    Search(str, str)
+    Inspect(Probe)
+}
+
+enum Reply {
+    Created(str)
+    Listed(Project)
+    Loaded(Hit, Option<Document>)
+    Written(u64, u64, str, Option<std.sys.Stat>)
+    Suggestions(str, u64, Point, Report)
+    Output(Report)
+}
+
+fn execute(job: Job) -> Reply needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.os.Libc } {
+    let index = SearchIndex {}
+    execute_with_index(job, mut index, check_env())
+}
+
+fn execute_with_index(job: Job, mut index: SearchIndex, env: Option<Vec<str>>) -> Reply needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
+    match job {
+        .CreateFolder(path) => {
+            if !std.path.OsPath.from_str(path).is_absolute() { return .Created("") }
+            std.sys.Fs.create_dir_mode(path,448) catch { std.sys.IoError { .. } => return .Created("") }
+            .Created(std.sys.Fs.resolve(path) ?? "")
+        }
+        .Scan(root, warm) => {
+            let project = Project.scan_fast(root)
+            index = if warm { SearchIndex.start(project) } else { SearchIndex {} }
+            .Listed(move project)
+        }
+        .Open(hit) => .Loaded(hit.clone(), open_source(hit.path))
+        .SaveFile(req) => .Written(req.tab, req.revision, req.path.clone(), persist(req))
+        .Run(root, compiler, task) => .Output(run_configured(root, compiler, task, env))
+        .Search(root, query) => {
+            let hits = search_indexed_fast(root, query, index)
+            .Output(Report { title: "Workspace    ·    ${hits.len()} matches for “$query”", rows: move hits })
+        }
+        .Inspect(request) => {
+            let result = inspect_source(request)
+            if request.method == "completion" {
+                .Suggestions(request.path.clone(), request.revision, Point { row: request.row, col: request.byte_col }, move result)
+            } else { .Output(move result) }
+        }
+    }
+}
+
+fn worker(jobs: std.sync.Channel<Job>, replies: std.sync.Channel<Reply>, env_ch: std.sync.Channel<Option<Vec<str>>>, main_id: u64)
+    needs { std.sys.Fs, std.sys.Process, std.os.Libc } {
+    // The task runtime can execute inline if it cannot start a worker.
+    if std.perf.thread_id() == main_id { jobs.close(); return }
+    let env: Option<Vec<str>> = .None
+    let index = SearchIndex {}
+    while true {
+        let job = jobs.try_recv() catch {
+            std.sync.TryRecvError.Closed => break
+            std.sync.TryRecvError.Empty => {
+                if index.step() { continue }
+                jobs.recv() catch { std.sync.ChannelClosed {} => break }
+            }
+        }
+        if (job is .Run(_, _, _)) && env.is_none() {
+            env = env_ch.recv() catch { std.sync.ChannelClosed {} => .None }
+        }
+        let reply = execute_with_index(job, mut index, env)
+        if replies.send(move reply).is_err() { break }
+    }
+}

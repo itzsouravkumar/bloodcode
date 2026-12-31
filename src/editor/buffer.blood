@@ -1,0 +1,201 @@
+/// Positions use UTF-8 byte offsets inside logical lines. The two stacks meet
+/// at a gap between lines. A single-line splice never moves that gap.
+namespace bloodcode
+
+@derive(Copy, Eq, Show)
+struct Point {
+    row: u64 = 0
+    col: u64 = 0
+}
+
+fn Point.before(a: Point, b: Point) -> bool {
+    a.row < b.row || (a.row == b.row && a.col < b.col)
+}
+
+@derive(Copy, Eq)
+struct Selection {
+    anchor: Point = Point {}
+    head: Point = Point {}
+}
+
+fn Selection.low(s: Selection) -> Point {
+    if s.anchor.before(s.head) { s.anchor } else { s.head }
+}
+
+fn Selection.high(s: Selection) -> Point {
+    if s.anchor.before(s.head) { s.head } else { s.anchor }
+}
+
+fn Selection.empty(s: Selection) -> bool { s.anchor == s.head }
+
+struct Buffer {
+    left: Vec<str>
+    right: Vec<str> = []
+    eol: str = "\n"
+}
+
+fn Buffer.read(text: str) -> Buffer {
+    // Avoid constructing a second full copy just to classify line endings.
+    if text.contains("\r\n") && text.count("\r\n") == text.count("\n") {
+        return Buffer { left: text.split("\r\n"), eol: "\r\n" }
+    }
+    Buffer { left: text.split("\n") }
+}
+
+fn Buffer.rows(b: Buffer) -> u64 { b.left.len() + b.right.len() }
+
+fn Buffer.line(b: Buffer, i: u64) -> view str from { b } {
+    if i < b.left.len() { b.left[i] } else { b.right[b.rows() - 1 - i] }
+}
+
+fn Buffer.end(b: Buffer) -> Point {
+    let row = b.rows() - 1
+    Point { row, col: b.line(row).len() }
+}
+
+fn Buffer.slice(b: Buffer, a: Point, z: Point, sep: str = "\n") -> str {
+    if a.row == z.row { return b.line(a.row)[a.col..z.col].clone() }
+    let out = b.line(a.row)[a.col..b.line(a.row).len()].clone()
+    for i in (a.row + 1)..z.row {
+        out.push(sep)
+        out.push(b.line(i))
+    }
+    out.push(sep)
+    out.push(b.line(z.row)[0..z.col])
+    move out
+}
+
+fn Buffer.text(b: Buffer) -> str { b.slice(Point {}, b.end(), b.eol) }
+
+fn Buffer.seek(mut b: Buffer, row: u64) {
+    while b.left.len() > row { b.right.push(b.left.pop() ?? "") }
+    while b.left.len() < row { b.left.push(b.right.pop() ?? "") }
+}
+
+fn Buffer.splice(mut b: Buffer, a: Point, z: Point, value: str) -> Point {
+    if a.row == z.row && !value.contains("\n") {
+        // Copy each surviving byte once, including when an undo shrinks a long line.
+        let prefix = {
+            let line = b.line(a.row)
+            let merged = std.text.with_capacity(a.col + value.len() + (line.len()-z.col))
+            merged.push(line[0..a.col])
+            merged.push(value)
+            merged.push(line[z.col..line.len()])
+            move merged
+        }
+        if a.row < b.left.len() {
+            b.left[a.row] = move prefix
+        } else {
+            let index = b.rows() - 1 - a.row
+            b.right[index] = move prefix
+        }
+        return Point { row: a.row, col: a.col + value.len() }
+    }
+
+    let prefix = b.line(a.row)[0..a.col].clone()
+    let suffix = b.line(z.row)[z.col..b.line(z.row).len()].clone()
+    b.seek(z.row + 1)
+    b.left.truncate(a.row)
+    let start: u64 = 0
+    while true {
+        let next = value.find_from("\n", start) ?? value.len()
+        prefix.push(value[start..next])
+        if next == value.len() { break }
+        b.left.push(std.mem.take(mut prefix))
+        start = next + 1
+    }
+    let p = Point { row: b.left.len(), col: prefix.len() }
+    prefix.push(suffix)
+    b.left.push(move prefix)
+    p
+}
+
+struct Patch {
+    prior: Selection
+    after: Selection
+    finish: Point
+    removed: str
+    inserted: str
+    old_id: u64
+    new_id: u64
+}
+
+fn Patch.cost(p: Patch) -> u64 { p.removed.len() + p.inserted.len() }
+
+struct Editor {
+    data: Buffer
+    sel: Selection = Selection {}
+    past: Vec<Patch> = []
+    future: Vec<Patch> = []
+    history_bytes: u64 = 0
+    revision: u64 = 0
+    saved: u64 = 0
+    sequence: u64 = 0
+    goal: Option<u64> = .None
+    top: u64 = 0
+    left: u64 = 0
+    changed_from: u64 = 0
+}
+
+fn Editor.load(text: str) -> Editor { Editor { data: Buffer.read(text) } }
+fn Editor.dirty(e: Editor) -> bool { e.revision != e.saved }
+fn Editor.selected(e: Editor) -> str { e.data.slice(e.sel.low(), e.sel.high()) }
+
+fn Editor.place(mut e: Editor, point: Point, extend: bool = false) {
+    e.sel.head = point
+    if !extend { e.sel.anchor = point }
+    e.goal = .None
+}
+
+fn Editor.insert(mut e: Editor, text: str) {
+    let a = e.sel.low()
+    let z = e.sel.high()
+    if text.is_empty() && a == z { return }
+    let old = if a == z { "" } else { e.data.slice(a, z) }
+    let end = e.data.splice(a, z, text)
+    e.sequence += 1
+    let patch = Patch {
+        prior: e.sel, after: Selection { anchor: end, head: end }, finish: end, removed: move old, inserted: text.clone(),
+        old_id: e.revision, new_id: e.sequence
+    }
+    e.revision = e.sequence
+    e.changed_from = std.num.min(e.changed_from, a.row)
+    e.place(end)
+    for p in e.future { e.history_bytes -= p.cost() }
+    e.future.clear()
+    e.history_bytes += patch.cost()
+    e.past.push(move patch)
+    // Evict a batch to avoid shifting the whole history on each keystroke.
+    if e.past.len() > 8192 || e.history_bytes > 16 * 1024 * 1024 {
+        let keep: Vec<Patch> = []
+        let start = e.past.len() / 2
+        e.history_bytes = 0
+        for i in start..e.past.len() {
+            e.history_bytes += e.past[i].cost()
+            keep.push(e.past[i].clone())
+        }
+        e.past = move keep
+    }
+}
+
+fn Editor.undo(mut e: Editor) {
+    let p = e.past.pop() catch { NotFound {} => return }
+    let a = p.prior.low()
+    let _ = e.data.splice(a, p.finish, p.removed)
+    e.sel = p.prior
+    e.goal = .None
+    e.revision = p.old_id
+    e.changed_from = std.num.min(e.changed_from, a.row)
+    e.future.push(move p)
+}
+
+fn Editor.redo(mut e: Editor) {
+    let p = e.future.pop() catch { NotFound {} => return }
+    let a = p.prior.low()
+    let _ = e.data.splice(a, p.prior.high(), p.inserted)
+    e.sel = p.after
+    e.goal = .None
+    e.revision = p.new_id
+    e.changed_from = std.num.min(e.changed_from, a.row)
+    e.past.push(move p)
+}

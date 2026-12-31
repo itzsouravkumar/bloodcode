@@ -1,0 +1,2 @@
+e56e51792039cc812d7e8b1eebfe91db463402ad595e34c9ea31ac92c2ff56c8  Bloodcode-linux-arm64.tar.gz
+7220eb5ed0882b4e66e9b560bf90003f693946df4d885616c36430b4eba8f127  Bloodcode-macos-arm64.dmg

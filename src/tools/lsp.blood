@@ -1,0 +1,196 @@
+namespace bloodcode
+
+struct Probe {
+    compiler: str
+    language: str = "blood"
+    root: str
+    path: str
+    text: str
+    method: str
+    row: u64
+    units: u64
+    byte_col: u64 = 0
+    revision: u64 = 0
+}
+
+fn portable_path(path: str) -> str {
+    if std.os.target() is .Windows { std.text.replace(path, "\\", "/") } else { path.clone() }
+}
+
+fn uri(path: str) -> str {
+    let clean = portable_path(path)
+    let encoded = if clean.starts_with("/") { "file://" } else { "file:///" }
+    std.enc.push_percent(mut encoded, clean, .Path)
+    move encoded
+}
+
+fn message(body: str) -> str { "Content-Length: ${body.len()}\r\n\r\n$body" }
+
+fn initialize(p: Probe) -> str {
+    let root = std.json.encode(uri(p.root))
+    message("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"processId\":null,\"rootUri\":$root,\"capabilities\":{\"textDocument\":{\"documentSymbol\":{\"hierarchicalDocumentSymbolSupport\":true}}}}}")
+}
+
+fn request(p: Probe) -> str {
+    let file = std.json.encode(uri(p.path))
+    let source = std.json.encode(p.text)
+    let init = message("{\"jsonrpc\":\"2.0\",\"method\":\"initialized\",\"params\":{}}")
+    let language = std.json.encode(p.language)
+    init.push(message("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":$file,\"languageId\":$language,\"version\":1,\"text\":$source}}}"))
+    init.push(message("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/${p.method}\",\"params\":{\"textDocument\":{\"uri\":$file},\"position\":{\"line\":${p.row},\"character\":${p.units}}}}"))
+    move init
+}
+
+fn next_packet(data: std.bytes.Bytes, mut offset: u64) -> Option<str> {
+    let raw = data.view_of()
+    let end = offset
+    while end + 4 <= raw.len() && end - offset < 1024 {
+        if raw[end] == 13 && raw[end + 1] == 10 && raw[end + 2] == 13 && raw[end + 3] == 10 {
+            let header = data.to_str_range(offset, end) ?? ""
+            if !header.starts_with("Content-Length: ") { return .None }
+            let stop = header.find("\r\n") ?? header.len()
+            let count = std.num.parse_u64(header[16..stop].trim()) ?? 0
+            if count == 0 || count > raw.len() - end - 4 { return .None }
+            offset = end + 4 + count
+            return .Some(data.to_str_range(end + 4, offset) ?? "")
+        }
+        end += 1
+    }
+    .None
+}
+
+fn lsp_hit(path: str, range: std.json.Cursor, label: str) -> Hit fails { std.json.Bad } {
+    let pos = range.field("start")?
+    let row = pos.field("line")?.as_u64()?
+    let col = pos.field("character")?.as_u64()?
+    Hit { path: path.clone(), row, col, label: "${row + 1}    $label", utf16: true }
+}
+
+fn parse_response(mut report: Report, p: Probe, body: str) -> bool fails { std.json.Bad } {
+    let packet = std.json.Cursor.new(body)
+    if packet.str_or("method", "")? == "textDocument/publishDiagnostics" {
+        let params = packet.field("params")?
+        if params.field("uri")?.as_str()? != uri(p.path) { return false }
+        let diagnostics = params.field("diagnostics")?
+        while diagnostics.next_elem()? is .Some(d) {
+            report.rows.push(lsp_hit(p.path, d.field("range")?, d.field("message")?.as_str()?)?)
+            report.failed = true
+        }
+        return false
+    }
+    if packet.u64_or("id", 0)? != 2 { return false }
+    if packet.opt_field("error")? is .Some(err) {
+        report.title = err.field("message")?.as_str()?
+        report.failed = true
+        return true
+    }
+    let value = packet.field("result")?
+    if (try value.as_null()).is_ok() { report.title.push("    ·    No result"); return true }
+    match p.method {
+        "completion" => {
+            let items = value.field("items") ?? value
+            report.rows.clear()
+            report.failed = false
+            // Only import identifiers. A server cannot run a command, change
+            // another file or inject a snippet through this completion UI.
+            while items.next_elem()? is .Some(item) {
+                let label = item.str_or("filterText", "")?
+                if label.is_empty() { label = item.str_or("label", "")?.trim().clone() }
+                if label.is_empty() || label.len() > 128 { continue }
+                let valid = for i in 0..label.len() { if !word_byte(label.byte(i)) { break false } } else { true }
+                if valid { report.rows.push(Hit { path: "", label: move label }) }
+                if report.rows.len() >= 200 { break }
+            }
+        }
+        "hover" => {
+            let contents = value.field("contents")?
+            let markdown = contents.as_str() ?? contents.str_or("value", "") ?? (contents.index(0)?.as_str()?)
+            for line in markdown.lines() {
+                if !line.starts_with("~~~") && !line.starts_with("\x60\x60\x60") {
+                    report.rows.push(Hit { path: "", label: line.clone() })
+                }
+            }
+        }
+        "definition" => {
+            if value.kind()? is .Array && !(try value.index(0)).is_ok() { report.title.push("    ·    No definition"); return true }
+            let loc = value.index(0) ?? value
+            let url = loc.field("uri")?.as_str()?
+            if url.starts_with("file:///") {
+                let path = ""
+                std.enc.push_percent_decode(mut path, url[7..url.len()]) catch { std.Malformed { .. } => return true }
+                if std.os.target() is .Windows && path.len() > 3 && path.byte(2) == 58 { path = path[1..path.len()].clone() }
+                let jump = lsp_hit(path, loc.field("range")?, path)?
+                report.rows = [move jump]
+                report.jump = true
+            }
+        }
+        _ => {
+            while value.next_elem()? is .Some(item) {
+                let name = item.str_or("name", "")?
+                let detail = item.str_or("detail", "")?
+                let label = if detail.contains(name) { detail.clone() } else { "$name    $detail" }
+                let range = item.field("selectionRange") ?? item.field("location")?.field("range")?
+                report.rows.push(lsp_hit(p.path, range, label)?)
+                if report.rows.len() >= 500 { break }
+            }
+        }
+    }
+    true
+}
+
+// An on-demand LSP session sees the current unsaved buffer. Limit its lifetime,
+// input, framing and output independently of the long-running application.
+fn inspect_source(p: Probe) -> Report needs { std.sys.Process } {
+    let tool = match p.language {
+        "blood" => p.compiler.clone()
+        "c" | "cpp" => if std.os.target() is .MacOs { "/usr/bin/clangd" } else if std.os.target() is .Windows { "clangd.exe" } else { "clangd" }
+        "rust" => "rust-analyzer"
+        "python" => "pyright-langserver"
+        "go" => "gopls"
+        "javascript" | "typescript" => "typescript-language-server"
+        "swift" => "sourcekit-lsp"
+        _ => return Report { title: "No language server for ${p.language}", failed: true }
+    }
+    let cmd = std.sys.command(tool)
+    cmd.args = match p.language {
+        "blood" => ["lsp", "--stdio"]
+        "python" | "typescript" | "javascript" => ["--stdio"]
+        "c" | "cpp" => ["--background-index=false", "--log=error"]
+        _ => []
+    }
+    cmd.cwd = p.root.clone()
+    cmd.timeout_ns = 8_000_000_000
+    let opts = std.sys.SpawnOptions.piped()
+    opts.stderr = .Null
+    let child = std.sys.spawn_io(cmd, opts) catch {
+        std.sys.IoError { .. } => return Report { title: "Cannot start $tool", failed: true }
+    }
+    defer { child.abort() }
+    child.write_all(initialize(p)) catch {
+        std.sys.IoError { .. } => return Report { title: "Language server stopped", failed: true }
+    }
+    let raw = std.bytes.Bytes.new()
+    let offset: u64 = 0
+    let ready = false
+    let report = Report { title: "${p.language} LSP    ·    ${p.method}" }
+    while raw.len() < 4 * 1024 * 1024 {
+        let count = child.read_stdout_within(mut raw, 5_000_000_000) ?? 0
+        if count == 0 { break }
+        while next_packet(raw, mut offset) is .Some(body) {
+            if !ready {
+                let packet = std.json.Cursor.new(body)
+                if (packet.u64_or("id", 0) ?? 0) == 1 {
+                    ready = true
+                    child.write_all(request(p)) catch {
+                        std.sys.IoError { .. } => return Report { title: "Unable to open document in $tool", failed: true }
+                    }
+                }
+                continue
+            }
+            if parse_response(mut report, p, body) ?? false { return move report }
+        }
+    }
+    report.title.push("    ·    Incomplete response")
+    report.failed = true
+    move report
+}

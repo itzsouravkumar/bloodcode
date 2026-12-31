@@ -1,0 +1,253 @@
+namespace bloodcode
+
+fn Document.lexer(d: Document) -> syntax.Lexer {
+    if d.path.ends_with(".tsx") { return syntax.start("tsx") }
+    if d.path.ends_with(".jsx") { return syntax.start("jsx") }
+    if d.language == "cpp" { return syntax.start("c") }
+    if d.language == "go" || d.language == "java" { return syntax.start("generic") }
+    syntax.start(d.language)
+}
+
+// One small direct-mapped cache per window. Both input bytes and incoming
+// lexer state must match, including language and multiline comment context.
+struct TokenRow {
+    source: str
+    before: syntax.Lexer
+    after: syntax.Lexer
+    spans: Vec<syntax.Span>
+}
+
+fn tokenize(mut cache: Vec<TokenRow>, row: u64, line: view str, mut lex: syntax.Lexer, mut scratch: Vec<syntax.Span>) -> Option<u64> {
+    let slot = row % 128
+    if line.len() <= 1024 && slot < cache.len() && cache[slot].source == line && cache[slot].before == lex {
+        lex = cache[slot].after
+        return .Some(slot)
+    }
+    let before = lex
+    scratch.clear()
+    syntax.lex_line(mut lex,line,mut scratch)
+    if line.len() > 1024 || scratch.len() > 128 { return .None }
+    while cache.len() <= slot {
+        cache.push(TokenRow { source: "", before: syntax.start("text"), after: syntax.start("text"), spans: [] })
+    }
+    cache[slot] = TokenRow { source: line.to_owned(), before, after: lex, spans: scratch.clone() }
+    .Some(slot)
+}
+
+// Keep the lexer state at block boundaries. Edits invalidate only the suffix.
+// On a cold, distant jump cap backwards work so the frame remains bounded.
+fn Document.start_lexer(mut doc: Document, mut cache: Vec<TokenRow>) -> syntax.Lexer {
+    if doc.language == "text" { return doc.lexer() }
+    let first = doc.edit.top
+    let valid = doc.edit.changed_from / 32 + 1
+    if doc.checkpoints.len() > valid { doc.checkpoints.truncate(valid) }
+    doc.edit.changed_from = doc.edit.data.rows()
+    if doc.checkpoints.is_empty() { doc.checkpoints.push(doc.lexer()) }
+    let block = std.num.min(first / 32, doc.checkpoints.len() - 1)
+    let lex = doc.checkpoints[block]
+    let spans: Vec<syntax.Span> = []
+    let from = block * 32
+    if first - from > 256 { from = first - 64; lex = doc.lexer() }
+    for i in from..first {
+        let line = doc.edit.data.line(i)
+        if line.len() <= 8192 { let _ = tokenize(mut cache,i,line,mut lex,mut spans) }
+        if i + 1 == doc.checkpoints.len() * 32 { doc.checkpoints.push(lex) }
+    }
+    lex
+}
+
+fn paint_line(mut f: ui.engine.FrameBuffers, line: str, spans: Vec<syntax.Span>, x: f32, y: f32,
+    cell: f32, size: f32, bounds: ui.Rect, c: Colors) {
+    let pos = x
+    for span in spans {
+        if pos >= bounds.right() { break }
+        let token = line[span.start..span.end]
+        let advance = cells(token).to_f32() * cell
+        if !(span.tone is .Space) && pos + advance > bounds.x {
+            if token.contains("\t") {
+                let expanded = token.clone()
+                label(mut f, pos, y, advance + 3.0, expanded.replace("\t", "    "), c.code(span.tone), size, ui.FACE_USER, 0, bounds)
+            } else {
+                label(mut f, pos, y, advance + 3.0, token, c.code(span.tone), size, ui.FACE_USER, 0, bounds)
+            }
+        }
+        pos += advance
+    }
+}
+
+fn viewport(mut f: ui.engine.FrameBuffers, s: State, c: Colors, mut lex: syntax.Lexer, mut cache: Vec<TokenRow>) {
+    let e: view Editor = s.tabs[s.active].edit
+    let side = s.side()
+    let x = side + 70.0
+    let origin = x - e.left.to_f32() * s.cell
+    let area = ui.Rect.new(x, TOP, s.width - x - 14.0, s.bottom() - TOP)
+    let last = std.num.min(e.top + s.rows(), e.data.rows())
+    let spans: Vec<syntax.Span> = Vec.with_capacity(64)
+    let start = e.sel.low()
+    let end = e.sel.high()
+    let y = TOP
+    for row in e.top..last {
+        let active = row == e.sel.head.row
+        let line = e.data.line(row)
+        if active && s.prefs.highlight { box_fill(mut f, side, y, s.width - side, LINE, c.current) }
+        if !e.sel.empty() && row >= start.row && row <= end.row {
+            let a = if row == start.row { cells(line[0..start.col]) } else { 0 }
+            let b = if row == end.row { cells(line[0..end.col]) } else { cells(line) + 1 }
+            let left = std.num.max(x, origin + a.to_f32() * s.cell)
+            let right = std.num.min(s.width, origin + b.to_f32() * s.cell)
+            box_fill(mut f, left, y, right - left, LINE, c.selection, 2.0)
+        }
+        if s.prefs.numbers {
+            label(mut f, side + 3.0, y + 1.0, 46.0, "${row + 1}", if active { c.ink } else { c.muted }, 12.0, ui.FACE_USER, 2)
+        }
+        if s.report.failed {
+            for hit in s.report.rows {
+                if hit.row == row && !hit.path.is_empty() && hit.path == s.tabs[s.active].path {
+                    box_fill(mut f, side + 8.0, y + 8.0, 6.0, 6.0, c.accent, 3.0)
+                    break
+                }
+            }
+        }
+        if lex.language is .Plain && line.len() <= 8192 && !line.contains("\t") && std.text.is_ascii(line) {
+            let a = std.num.min(e.left,line.len())
+            let b = std.num.min(line.len(),a+s.cols()+6)
+            if b > a { label(mut f,x,y+1.0,area.w+6.0,line[a..b],c.ink,s.prefs.size.to_f32(),ui.FACE_USER,0,area) }
+        } else if line.len() <= 8192 {
+            let slot = tokenize(mut cache,row,line,mut lex,mut spans)
+            if slot is .Some(j) {
+                paint_line(mut f, line, cache[j].spans, origin, y + 1.0, s.cell, s.prefs.size.to_f32(), area, c)
+            } else {
+                paint_line(mut f, line, spans, origin, y + 1.0, s.cell, s.prefs.size.to_f32(), area, c)
+            }
+        } else {
+            let a = column_at(line, e.left)
+            let b = column_at(line, e.left + s.cols() + 6)
+            label(mut f, x, y + 1.0, area.w, line[a..b].clone().replace("\t", "    "), c.ink, s.prefs.size.to_f32(), ui.FACE_USER, 0, area)
+        }
+        if active {
+            let cursor = origin + e.column().to_f32() * s.cell
+            if cursor >= x && cursor < s.width - 4.0 {
+                box_fill(mut f, cursor, y + 1.0, 2.0, 20.0, c.accent)
+                if !s.preedit.is_empty() { label(mut f, cursor, y, 250.0, s.preedit, c.gold, 14.0, ui.FACE_USER) }
+            }
+        }
+        y += LINE
+    }
+    let ratio = area.h / e.data.rows().to_f32()
+    if ratio < LINE {
+        let thumb = std.num.max(23.0, ratio * s.rows().to_f32())
+        box_fill(mut f, s.width - 9.0, TOP + std.num.min(area.h - thumb, e.top.to_f32() * ratio), 5.0, thumb, c.rule, 2.5)
+    }
+}
+
+fn bottom_bar(mut f: ui.engine.FrameBuffers, s: State, c: Colors) {
+    let w = s.width
+    let y = s.height - STATUS
+    let side = s.side()
+    if s.show_output {
+        let top = s.bottom()
+        box_fill(mut f, side, top, w - side, s.panel, c.panel)
+        box_fill(mut f, side, top, w - side, 1.0, c.rule)
+        icon(mut f, side + 12.0, top + 9.0, "terminal", c.dim)
+        icon(mut f, w - 34.0, top + 9.0, "xmark", c.dim, 11.0)
+        if s.console.shown { terminal_panel(mut f, s, c) }
+        else {
+        label(mut f, side + 41.0, top + 9.0, w - side - 87.0, s.report.title, if s.report.failed { c.accent } else { c.ink }, 13.0, 2)
+        let line = top + 40.0
+        for i in s.output_top..s.report.rows.len() {
+            if line + 20.0 > y { break }
+            let hit = s.report.rows[i]
+            let color = if !hit.path.is_empty() { c.ice } else if hit.label.starts_with("+") { c.green } else if hit.label.starts_with("-") { c.accent } else { c.dim }
+            label(mut f, side + 18.0, line, w - side - 35.0, hit.label, color, 12.5, ui.FACE_USER)
+            line += OUTPUT_ROW
+        }
+        }
+    }
+    box_fill(mut f, 0.0, y, w, STATUS, c.bar)
+    box_fill(mut f, 0.0, y, w, 1.0, c.rule)
+    icon(mut f, 11.0, y + 4.0, "arrow.triangle.branch", c.dim, 12.0)
+    label(mut f, 35.0, y + 4.0, 52.0, "Git", c.dim, 12.0, 1)
+    icon(mut f, 74.0, y + 4.0, if s.report.failed { "exclamationmark.circle" } else { "circle.fill" }, if s.report.failed { c.accent } else { c.green }, if s.report.failed { 12.0 } else { 7.0 })
+    label(mut f, 99.0, y + 4.0, w - 465.0, s.note, c.dim, 12.0)
+    let d: view Document = s.tabs[s.active]
+    let eol = if d.edit.data.eol == "\n" { "LF" } else { "CRLF" }
+    let position = "Ln ${d.edit.sel.head.row + 1}, Col ${d.edit.column() + 1}      UTF-8      $eol"
+    label(mut f, w - 366.0, y + 4.0, 218.0, position, c.dim, 12.0, 0, 2)
+    icon(mut f, w - 133.0, y + 4.0, "chevron.left.forwardslash.chevron.right", c.accent, 12.0)
+    label(mut f, w - 107.0, y + 4.0, 72.0, d.language, c.ink, 12.0, 1)
+    icon(mut f, w - 31.0, y + 4.0, "slider.horizontal.3", c.dim, 13.0)
+}
+
+fn overlay(mut f: ui.engine.FrameBuffers, s: State, c: Colors) {
+    let x = s.width * 0.5 - 245.0
+    let y = 79.0
+    let visible = std.num.min(s.choices.len(), 8)
+    let h = 76.0 + visible.to_f32() * 30.0
+    box_fill(mut f, x - 1.0, y - 1.0, 492.0, h + 2.0, c.muted, 11.0, true)
+    box_fill(mut f, x, y, 490.0, h, c.bar, 10.0, true)
+    let title = match s.mode {
+        .Files => "QUICK OPEN"
+        .Find => "FIND     ↵ Next     ⇧↵ Replace"
+        .Replace => "REPLACE SELECTION WITH"
+        .Settings => "EDITOR SETTINGS     /     ←  →   CHANGE"
+        .Trust => "RUN PROJECT CODE?  Type trust to allow"
+        .Discard => if s.discard_all { "QUIT WITHOUT SAVING?  Type discard" } else { "CLOSE WITHOUT SAVING?  Type discard" }
+        .NewProject => "NEW PROJECT     /     ABSOLUTE FOLDER PATH"
+        .OpenPath => "OPEN FILE · ABSOLUTE PATH"
+        .FolderPath => "OPEN FOLDER · ABSOLUTE PATH"
+        .SavePath => "SAVE NEW FILE · ABSOLUTE PATH"
+        .Goto => "GO TO LINE"
+        .Complete => "COMPLETION"
+        .Search => "SEARCH WORKSPACE"
+        _ => "COMMAND PALETTE"
+    }
+    label(mut f, x + 16.0, y + 8.0, 420.0, title, c.accent, 11.0, 2, 128)
+    label(mut f, x + 430.0, y + 8.0, 46.0, "esc", c.dim, 12.0, 1, 130)
+    label(mut f, x + 16.0, y + 35.0, 458.0, if s.mode is .Settings { "Bloodcode   /   Preferences" } else { "${s.input}▏" }, c.ink, 15.0, 0, 128)
+    let first = s.choice - std.num.min(7, s.choice)
+    for i in 0..visible {
+        if first + i >= s.choices.len() { break }
+        let top = y + 65.0 + i.to_f32() * 30.0
+        if first + i == s.choice { box_fill(mut f, x + 8.0, top, 474.0, 29.0, c.selection, 5.0, true) }
+        label(mut f, x + 18.0, top + 4.0, 455.0, s.choices[first + i].label, c.ink, 13.0, 1, 128)
+    }
+}
+
+fn State.welcome(s: State) -> bool {
+    s.project.root.is_empty() && s.blank() && !s.show_output && s.mode is .Edit
+}
+
+fn welcome(mut f: ui.engine.FrameBuffers, s: State, c: Colors) {
+    let center = (s.width + s.side()) * 0.5
+    let top = (s.bottom() + TOP) * 0.5
+    mark(mut f, center - 23.0, top - 110.0, 3.0, c.accent)
+    label(mut f, center - 145.0, top - 48.0, 290.0, "Bloodcode", c.ink, 19.0, 2, 1)
+    let i: u64 = 0
+    for action in ["Open folder", "Open file", "Command palette", "New project"] {
+        let y = top + i.to_f32() * 32.0
+        let shortcut = if std.os.target() is .MacOs { match i { 0 => "⇧ ⌘ O", 1 => "⌘ O", 3 => "⇧ ⌘ N", _ => "⇧ ⌘ P" } }
+            else { match i { 0 => "Ctrl Shift O", 1 => "Ctrl O", 3 => "Ctrl Shift N", _ => "Ctrl Shift P" } }
+        label(mut f, center - 123.0, y + 6.0, 150.0, action, c.dim, 14.0, 1)
+        label(mut f, center + 28.0, y + 6.0, 106.0, shortcut, c.muted, 13.0, 1, 2)
+        i += 1
+    }
+}
+
+fn draw(mut f: ui.engine.FrameBuffers, mut s: State) {
+    f.clear()
+    let c = palette(s.light)
+    if s.prefs.accent == 1 { c.accent = if s.light { 0xb03900 } else { 0xff8354 } }
+    if s.prefs.accent == 2 { c.accent = if s.light { 0xab195a } else { 0xff78a7 } }
+    // The other opaque panels cover their own rectangles.
+    box_fill(mut f, s.side(), HEADER + 39.0, s.width-s.side(), s.bottom()-HEADER-39.0, c.paper)
+    header(mut f, s, c)
+    sidebar(mut f, s, c)
+    tabs(mut f, s, c)
+    let cache = std.mem.take(mut s.tokens)
+    let lex = s.tabs[s.active].start_lexer(mut cache)
+    viewport(mut f, s, c, mut lex, mut cache)
+    s.tokens = move cache
+    bottom_bar(mut f, s, c)
+    if s.welcome() { welcome(mut f, s, c) }
+    if !(s.mode is .Edit) { overlay(mut f, s, c) }
+}

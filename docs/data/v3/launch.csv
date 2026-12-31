@@ -1,0 +1,19 @@
+metric,editor,n,median,min,max
+First profile   ·   ms,Bloodcode,1,293.82,293.82,293.82
+First profile   ·   ms,Zed,1,983.20,983.20,983.20
+First profile   ·   ms,VS Code,1,1017.33,1017.33,1017.33
+Returning launch   ·   ms,Bloodcode,3,312.00,302.77,341.01
+Returning launch   ·   ms,Zed,3,580.14,515.81,807.30
+Returning launch   ·   ms,VS Code,3,640.05,630.87,666.84
+Footprint   ·   MiB,Bloodcode,3,82.14,82.11,82.69
+Footprint   ·   MiB,Zed,3,159.85,117.88,160.13
+Footprint   ·   MiB,VS Code,3,1408.20,1195.51,1435.04
+CPU   ·   seconds,Bloodcode,3,0.38,0.33,0.42
+CPU   ·   seconds,Zed,3,1.83,1.83,1.86
+CPU   ·   seconds,VS Code,3,12.74,12.36,13.04
+Resident set   ·   MiB,Bloodcode,3,91.97,91.92,92.50
+Resident set   ·   MiB,Zed,3,197.03,195.70,197.22
+Resident set   ·   MiB,VS Code,3,1514.19,1476.39,1697.81
+Idle wakeups   ·   count,Bloodcode,3,7.00,7.00,9.00
+Idle wakeups   ·   count,Zed,3,371.00,152.00,387.00
+Idle wakeups   ·   count,VS Code,3,86.00,51.00,108.00

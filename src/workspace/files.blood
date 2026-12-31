@@ -1,0 +1,218 @@
+namespace bloodcode
+
+const MAX_FILE: u64 = 32 * 1024 * 1024
+const MAX_ITEMS: u64 = 12000
+
+struct Entry {
+    path: str
+    name: str
+    level: u64
+    folder: bool
+    expanded: bool = true
+}
+
+struct Project {
+    root: str
+    entries: Vec<Entry> = []
+    visible: Vec<u64> = []
+    truncated: bool = false
+    unreadable: u64 = 0
+}
+
+fn ignored(name: str) -> bool {
+    name.starts_with(".") || match name {
+        "node_modules" | "build" | "target" | "dist" | "__pycache__" | "vendor" => true
+        _ => false
+    }
+}
+
+fn Project.filter(mut project: Project) {
+    project.visible.clear()
+    let hide: u64 = std.u64.MAX
+    for i in 0..project.entries.len() {
+        let item = project.entries[i]
+        if item.level > hide { continue }
+        project.visible.push(i)
+        hide = if item.folder && !item.expanded { item.level } else { std.u64.MAX }
+    }
+}
+
+/// Unsorted direct `getdents` walk for the live workspace: skips the sort in
+/// `std.sys.Fs.list` while preserving the same hidden/symlink/UTF-8 filtering.
+fn Project.visit_fast(mut tree: Project, root: str, depth: u64) needs { std.os.Libc } {
+    if depth > 16 { tree.truncated = true; return }
+    let list = std.os.list_dir(root) catch { std.os.Errno { .. } => { tree.unreadable += 1; return } }
+    for directory in [true, false] {
+        for item in list {
+            if tree.entries.len() >= MAX_ITEMS { tree.truncated = true; return }
+            if ignored(item.name) { continue }
+            if directory && !(item.kind is .Dir) { continue }
+            if !directory && !(item.kind is .File) { continue }
+            let path = std.path.join(root, item.name)
+            let expanded = depth == 0 && (item.name == "src" || item.name == "app")
+            tree.entries.push(Entry { path: path.clone(), name: item.name.clone(), level: depth, folder: directory, expanded })
+            if directory { tree.visit_fast(path, depth + 1) }
+        }
+    }
+}
+
+fn Project.scan_fast(path: str) -> Project needs { std.os.Libc } {
+    let project = Project { root: path.clone() }
+    project.visit_fast(path, 0)
+    project.filter()
+    move project
+}
+
+fn Project.start_file(project: Project) -> str {
+    let fallback = ""
+    let source = ""
+    let preferred = std.path.join(project.root, "src/main.blood")
+    for item in project.entries {
+        if item.folder { continue }
+        if source.is_empty() && syntax_name(item.path) != "text" { source = item.path.clone() }
+        if item.path == preferred { return item.path.clone() }
+        if item.name == "main.blood" { fallback = item.path.clone() }
+        if item.name.ends_with(".blood") && fallback.is_empty() { fallback = item.path.clone() }
+        if item.name == "README.md" && fallback.is_empty() { fallback = item.path.clone() }
+    }
+    if fallback.is_empty() { move source } else { move fallback }
+}
+
+fn syntax_name(path: str) -> str {
+    if path.ends_with(".blood") { return "blood" }
+    if path.ends_with(".rs") { return "rust" }
+    if path.ends_with(".py") { return "python" }
+    if path.ends_with(".ts") || path.ends_with(".tsx") { return "typescript" }
+    if path.ends_with(".js") || path.ends_with(".jsx") { return "javascript" }
+    if path.ends_with(".swift") { return "swift" }
+    if path.ends_with(".cpp") || path.ends_with(".cc") || path.ends_with(".hpp") { return "cpp" }
+    if path.ends_with(".h") || path.ends_with(".c") { return "c" }
+    if path.ends_with(".json") { return "json" }
+    if path.ends_with(".sh") { return "shell" }
+    if path.ends_with(".toml") { return "toml" }
+    if path.ends_with(".yaml") || path.ends_with(".yml") { return "yaml" }
+    if path.ends_with(".kt") || path.ends_with(".kts") { return "kotlin" }
+    if path.ends_with(".sql") { return "sql" }
+    if path.ends_with(".diff") || path.ends_with(".patch") { return "diff" }
+    if path.ends_with(".java") { return "java" }
+    if path.ends_with(".go") { return "go" }
+    "text"
+}
+
+struct Document {
+    path: str
+    title: str
+    language: str
+    stamp: Option<std.sys.Stat> = .None
+    edit: Editor
+    checkpoints: Vec<syntax.Lexer> = []
+    saving: bool = false
+}
+
+fn Document.new(path: str, text: str) -> Document {
+    Document {
+        path: path.clone()
+        title: if path.is_empty() { "Untitled" } else { std.path.file_name(path) ?? path.clone() }
+        language: syntax_name(path)
+        edit: Editor.load(text)
+    }
+}
+
+fn read_source(path: str, limit: u64) -> Option<str> needs { std.sys.Fs } {
+    let raw = std.sys.Fs.read_regular_bounded_nofollow(path, limit) catch { std.sys.IoError { .. } => return .None }
+    let text = raw.into_str() catch { std.Malformed { .. } => return .None }
+    if text.contains("\0") { return .None }
+    .Some(move text)
+}
+
+fn open_source(path: str) -> Option<Document> needs { std.sys.Fs } {
+    let stamp = try std.sys.Fs.stat(path)
+    let .Ok(meta) = stamp else { return .None }
+    if !(meta.kind is .File) || meta.len > MAX_FILE { return .None }
+    let text = read_source(path, MAX_FILE)?
+    let after = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => return .None }
+    if after != meta { return .None }
+    let doc = Document.new(path, text)
+    doc.stamp = .Some(meta)
+    .Some(move doc)
+}
+
+// Never replace a different file during Save As, even if the destination
+// appears after the native save panel closes. Keep the staging file private.
+fn create_source(path: str, text: str) -> bool needs { std.sys.Fs } {
+    let stage = std.sys.AtomicFile.create(path, 384) catch { std.sys.IoError { .. } => return false }
+    defer stage.abort()
+    stage.write_all(text) catch { std.sys.IoError { .. } => return false }
+    let tmp = stage.temp_path().to_str() ?? ""
+    if tmp.is_empty() { return false }
+    let copied = std.sys.Fs.copy_file_with(tmp, path, .{ overwrite: .FailIfExists }) ?? std.u64.MAX
+    copied == text.len()
+}
+
+struct Save {
+    path: str
+    text: str
+    expected: Option<std.sys.Stat>
+    revision: u64
+    tab: u64
+}
+
+fn persist(req: Save) -> Option<std.sys.Stat> needs { std.sys.Fs } {
+    if req.expected is .Some(old) {
+        let now = std.sys.Fs.lstat(req.path) catch { std.sys.IoError { .. } => return .None }
+        if now != old || !(now.kind is .File) { return .None }
+        std.sys.write_text(req.path, req.text) catch { std.sys.IoError { .. } => return .None }
+    } else if !create_source(req.path, req.text) { return .None }
+    .Some(std.sys.Fs.stat(req.path) catch { std.sys.IoError { .. } => return .None })
+}
+
+struct Hit {
+    path: str
+    row: u64 = 0
+    col: u64 = 0
+    label: str = ""
+    utf16: bool = false
+}
+
+fn search_project_fast(root: str, query: str) -> Vec<Hit> needs { std.sys.Fs, std.os.Libc } {
+    search_tree(root, query, SearchIndex {}, Project.scan_fast(root))
+}
+
+fn search_indexed_fast(root: str, query: str, index: SearchIndex) -> Vec<Hit> needs { std.sys.Fs, std.os.Libc } {
+    search_tree(root, query, index, Project.scan_fast(root))
+}
+
+fn search_tree(root: str, query: str, index: SearchIndex, project: Project) -> Vec<Hit> needs { std.sys.Fs } {
+    let hits: Vec<Hit> = []
+    if query.is_empty() || query.contains("\n") { return move hits }
+    let budget: u64 = 64 * 1024 * 1024
+    let file: u64 = 0
+    for item in project.entries {
+        if item.folder { continue }
+        if budget == 0 || hits.len() >= 200 { break }
+        let skipped_bytes = if query.len() < 8 { 0 } else { index.skip(file, item.path, query, budget) }
+        file += 1
+        if skipped_bytes > 0 { budget -= skipped_bytes; continue }
+        let .Some(text) = read_source(item.path, std.num.min(budget, 1024 * 1024)) else { continue }
+        budget -= text.len()
+        let row: u64 = 0
+        let pos: u64 = 0
+        // Search contiguous bytes and only compute coordinates on matched
+        // lines. A miss never needs line boundaries or column conversions.
+        while pos < text.len() {
+            let at = text.find_from(query, pos) ?? text.len()
+            if at == text.len() { break }
+            let skipped = text[pos..at]
+            row += skipped.count("\n")
+            let begin = if (try skipped.rfind("\n")) is .Ok(prev) { pos + prev + 1 } else { pos }
+            let end = text.find_from("\n", at + query.len()) ?? text.len()
+            let line = text[begin..end]
+            let sample = line[0..line.floor_char_boundary(std.num.min(line.len(), 120))].trim()
+            hits.push(Hit { path: item.path.clone(), row, col: cells(text[begin..at]), label: "${item.name}  ${row + 1}    $sample" })
+            if hits.len() >= 200 { break }
+            row += 1
+            pos = end + 1
+        }
+    }
+    move hits
+}

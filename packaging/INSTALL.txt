@@ -1,0 +1,49 @@
+Bloodcode developer preview — installation notes
+=================================================
+
+macOS (Apple Silicon, macOS 15 or later)
+----------------------------------------
+The preview DMG contains an ad hoc signed app. Apple Gatekeeper blocks
+downloaded apps that are not Developer ID signed and notarized, so Finder
+may say that Apple could not verify the app or that the developer cannot
+be verified. This is an unsigned preview, not a macOS installer or a
+malware warning from a code signature failure.
+
+To allow this preview on your Mac, choose one of these options:
+
+1. Drag Bloodcode.app to Applications, then remove the download quarantine
+   attribute from that copy and launch it:
+
+     xattr -dr com.apple.quarantine /Applications/Bloodcode.app
+     open /Applications/Bloodcode.app
+
+2. Or right-click Bloodcode.app in Finder -> Open -> Open.
+3. Or open System Settings -> Privacy & Security, find the blocked
+   Bloodcode.app message and click Open Anyway.
+
+The app requests no elevated privileges and installs no system daemon.
+All files stay inside Bloodcode.app. To uninstall, delete Bloodcode.app.
+
+Linux (ARM64, Ubuntu 26.04 or compatible)
+-----------------------------------------
+The .tar.gz is a Linux ARM64 application, not a macOS app and not a Linux
+installer. Do not open it on macOS. On Linux ARM64:
+
+     tar -xzf Bloodcode-linux-arm64.tar.gz
+     cd Bloodcode
+     ./bloodcode /absolute/path/to/project
+
+Keep the sibling lib/ directory next to the binary: it contains the
+bundled wgpu-native renderer. A Vulkan driver, X11 or Wayland, and system
+fonts are required. No root access is needed. To uninstall, delete the
+Bloodcode directory.
+
+Checksums
+---------
+Compare your download with docs/downloads/SHA256SUMS.txt:
+
+  shasum -a 256 -c SHA256SUMS.txt      # macOS
+  sha256sum -c SHA256SUMS.txt          # Linux
+
+Source builds and the platform guide are at:
+  https://github.com/itzsouravkumar/bloodcode

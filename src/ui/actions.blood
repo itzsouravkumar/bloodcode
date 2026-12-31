@@ -1,0 +1,385 @@
+namespace bloodcode
+
+fn State.choices_for(mut s: State) {
+    s.choices.clear()
+    s.choice = 0
+    if s.mode is .Settings { s.preference_rows(); return }
+    let q = std.text.ascii_lower_str(s.input)
+    if s.mode is .Files {
+        // Entries originate in Project.visit, joined directly below the root.
+        let prefix = std.path.join(s.project.root, "_")
+        let offset = prefix.len()-1
+        for item in s.project.entries {
+            if item.folder { continue }
+            if item.path.len() < offset || !item.path.starts_with(prefix[0..offset]) { continue }
+            let path = item.path[offset..item.path.len()]
+            if !q.is_empty() && (try path.find_fold_from(q,0)).is_err() { continue }
+            s.choices.push(Hit { label: path.clone(), path: item.path.clone() })
+            if s.choices.len() == 100 { break }
+        }
+    } else if s.mode is .Commands {
+        for name in ["Open folder", "Open file", "New project", "New file", "Save", "Save As", "Terminal", "Quick open",
+            "Find", "Replace", "Search workspace", "Go to line", "Toggle comment", "Duplicate line",
+            "Completion", "LSP · Hover", "LSP · Definition", "LSP · Symbols",
+            "Blood · Check", "Blood · Test", "Blood · Build", "Blood · Lint", "Git · Status", "Git · Diff",
+            "Git · History", "Toggle sidebar", "Toggle output", "Settings", "Toggle theme", "Refresh files", "Close tab"] {
+            if q.is_empty() || std.text.ascii_lower_str(name).contains(q) {
+                s.choices.push(Hit { label: name.clone(), path: "" })
+            }
+        }
+    } else if s.mode is .Complete {
+        for hit in s.suggestions {
+            if !hit.label.starts_with(s.input) || hit.label.len() <= s.input.len() { continue }
+            let seen = for choice in s.choices { if choice.label == hit.label { break true } } else { false }
+            if !seen { s.choices.push(hit.clone()) }
+            if s.choices.len() >= 20 { return }
+        }
+        let e: view Editor = s.tabs[s.active].edit
+        let row = e.sel.head.row
+        let first = row - std.num.min(200, row)
+        for i in first..std.num.min(row + 200, e.data.rows()) {
+            let line = e.data.line(i)
+            let at: u64 = 0
+            while at < line.len() && at < 2048 {
+                if !word_byte(line.byte(at)) { at += 1; continue }
+                let start = at
+                while at < line.len() && word_byte(line.byte(at)) { at += 1 }
+                let word = line[start..at]
+                if word.len() <= s.input.len() || !word.starts_with(s.input) { continue }
+                let seen = for hit in s.choices { if hit.label == word { break true } } else { false }
+                if !seen { s.choices.push(Hit { label: word.clone(), path: "" }) }
+                if s.choices.len() >= 20 { return }
+            }
+        }
+    }
+}
+
+fn State.prompt(mut s: State, mode: Mode) {
+    s.mode = mode
+    s.input = ""
+    if mode is .Find && !s.tabs[s.active].edit.sel.empty() {
+        let selection = s.tabs[s.active].edit.selected()
+        if selection.len() < 256 && !selection.contains("\n") { s.input = move selection }
+    }
+    if mode is .Complete {
+        s.suggestions.clear()
+        if s.tabs[s.active].language == "blood" {
+            for word in ["namespace", "struct", "enum", "service", "provide", "needs", "fails", "match", "return", "assert", "test", "defer", "catch", "while", "continue", "break", "let", "move", "mut", "pub", "fn"] {
+                s.suggestions.push(Hit { path: "", label: word.clone() })
+            }
+        } else if s.trusts_project() && !s.tabs[s.active].path.is_empty() { s.inspect("completion") }
+        let p = s.tabs[s.active].edit.sel.head
+        let line = s.tabs[s.active].edit.data.line(p.row)
+        let at = p.col
+        while at > 0 && word_byte(line.byte(at - 1)) { at -= 1 }
+        s.input = line[at..p.col].clone()
+        s.needle = s.input.clone()
+    }
+    s.choices_for()
+}
+
+fn State.close_request(mut s: State, w: ui.Window, quit: bool) needs { ui.WindowHost } {
+    if s.saving() { s.note = "Wait for the save to finish"; return }
+    let changed = if quit { s.any_dirty() } else { s.tabs[s.active].edit.dirty() }
+    if changed {
+        if std.os.target() is .Linux {
+            s.discard_all = quit
+            s.prompt(.Discard)
+            return
+        }
+        if w.show_alert(ui.Alert {
+            title: if quit { "Discard all unsaved changes and quit?" } else { "Discard unsaved changes?" }
+            message: "Cancel to return to the editor and save your work."
+            confirm: "Discard", cancel: .Some("Cancel"), action: .Destructive
+        }).is_some() { s.confirm = if quit { "quit" } else { "close" } }
+    } else if quit { s.quit = true } else { s.close_tab() }
+}
+
+fn needs_tools(name: str) -> bool {
+    name == "Terminal" || name.starts_with("Blood · ") || name.starts_with("Git · ") || name.starts_with("LSP · ")
+}
+
+fn State.action(mut s: State, w: ui.Window, name: str) needs { ui.WindowHost, ui.desktop.Host } {
+    if needs_tools(name) && !s.trusts_project() {
+        if s.project.root.is_empty() { s.note = "Open a workspace first"; return }
+        if std.os.target() is .Linux {
+            s.requested_root = s.project.root.clone()
+            s.requested_action = name.clone()
+            s.prompt(.Trust)
+            s.note = "Allow tools to run code in ${s.project.root}?"
+            return
+        }
+        if w.show_alert(ui.Alert {
+            title: "Allow developer tools in this folder?"
+            message: "${s.project.root}\n\nBuilds, Git, language servers and the shell can run code with your permissions. Allow only if you trust this folder. Switching folders resets this choice. Running processes can continue."
+            confirm: "Allow tools", cancel: .Some("Keep editing")
+        }).is_some() {
+            s.requested_root = s.project.root.clone()
+            s.requested_action = name.clone()
+            s.confirm = "tools"
+        }
+        return
+    }
+    match name {
+        "New project" => s.prompt(.NewProject)
+        "New file" => s.add(Document.new("", ""))
+        "Close tab" => s.close_request(w, false)
+        "Open folder" | "Open file" => {
+            let folder = name == "Open folder"
+            if std.os.target() is .Linux { s.prompt(if folder { .FolderPath } else { .OpenPath }); return }
+            let picked = ui.desktop.open_files(.{ can_choose_directories: folder, can_choose_files: !folder, allows_multiple: !folder }) ?? .None
+            if picked is .Some(paths) && !paths.is_empty() {
+                if folder { s.scan(paths[0], true) }
+                else {
+                    if s.project.root.is_empty() { s.scan(std.path.parent(paths[0]) ?? "", false) }
+                    for path in paths { s.jump(Hit { path: path.clone() }) }
+                }
+            }
+        }
+        "Save" | "Save As" => s.save(name == "Save As")
+        "Refresh files" => {
+            let path = s.project.root.clone()
+            if !path.is_empty() { s.scan(path, false) }
+        }
+        "Toggle sidebar" => s.hide_tree = !s.hide_tree
+        "Toggle output" => {
+            s.show_output = !s.show_output
+            s.console.focused = s.show_output && s.console.shown
+        }
+        "Terminal" => {
+            if s.console.screens.is_empty() { s.console.root = s.project.root.clone() }
+            s.show_output = true
+            s.console.shown = true
+            s.console.focused = true
+        }
+        "Settings" => s.prompt(.Settings)
+        "Toggle theme" => { s.light = !s.light; s.pref_changed = true }
+        "Duplicate line" => s.tabs[s.active].edit.duplicate()
+        "Toggle comment" => {
+            let marker = match s.tabs[s.active].language {
+                "python" | "shell" | "yaml" | "toml" => "# "
+                "sql" => "-- "
+                _ => "// "
+            }
+            s.tabs[s.active].edit.comment(marker)
+        }
+        "Quick open" => s.prompt(.Files)
+        "Commands" => s.prompt(.Commands)
+        "Search workspace" => s.prompt(.Search)
+        "Go to line" => s.prompt(.Goto)
+        "Find" => s.prompt(.Find)
+        "Replace" => {
+            if s.tabs[s.active].edit.sel.empty() { s.prompt(.Find) }
+            else { s.needle = s.tabs[s.active].edit.selected(); s.prompt(.Replace) }
+        }
+        "Completion" => s.prompt(.Complete)
+        "LSP · Hover" => s.inspect("hover")
+        "LSP · Definition" => s.inspect("definition")
+        "LSP · Symbols" => s.inspect("documentSymbol")
+        _ => {
+            let task = match name {
+                "Blood · Build" => "build"
+                "Blood · Test" => "test"
+                "Blood · Check" => "check"
+                "Blood · Lint" => "lint"
+                "Git · Status" => "git status"
+                "Git · Diff" => "git diff"
+                "Git · History" => "git log"
+                _ => return
+            }
+            if s.project.root.is_empty() { s.note = "Open a workspace first"; return }
+            if !task.starts_with("git") && s.any_dirty() { s.note = "Save changes before running Blood"; return }
+            s.pending.push_back(.Run(s.project.root.clone(), s.compiler.clone(), task.clone()))
+            s.note = "Running $task…"
+            s.show(Report { title: s.note.clone() })
+        }
+    }
+    s.reveal()
+}
+
+fn State.accept(mut s: State, w: ui.Window, shift: bool) needs { ui.WindowHost, ui.desktop.Host } {
+    let mode = s.mode
+    let value = s.input.clone()
+    s.mode = .Edit
+    match mode {
+        .Commands | .Files | .Complete => {
+            if s.choice >= s.choices.len() { return }
+            let hit = s.choices[s.choice].clone()
+            if mode is .Commands { s.action(w, hit.label) }
+            else if mode is .Files { s.jump(hit) }
+            else {
+                let p = s.tabs[s.active].edit.sel.head
+                if p.col >= s.needle.len() {
+                    s.tabs[s.active].edit.sel.anchor = Point { row: p.row, col: p.col - s.needle.len() }
+                    s.tabs[s.active].edit.insert(hit.label)
+                }
+            }
+        }
+        .NewProject => {
+            if !std.path.OsPath.from_str(value).is_absolute() { s.note = "Enter an absolute path"; return }
+            s.pending.push_back(.CreateFolder(value.clone()))
+        }
+        .Settings => s.configure(shift)
+        .Trust => {
+            let action = s.requested_action.clone()
+            let allowed = value == "trust" && s.requested_root == s.project.root && !s.project.root.is_empty()
+            s.requested_root = ""
+            s.requested_action = ""
+            if allowed {
+                s.trusted = s.project.root.clone()
+                s.action(w, action)
+            } else { s.note = "Developer tools remain disabled" }
+        }
+        .Discard => {
+            if value == "discard" && !s.saving() {
+                if s.discard_all { s.quit = true } else { s.close_tab() }
+            }
+        }
+        .OpenPath | .SavePath | .FolderPath => {
+            if !std.path.OsPath.from_str(value).is_absolute() { s.note = "Enter an absolute path"; return }
+            if mode is .SavePath { s.save_to(value) }
+            else if mode is .FolderPath { s.scan(value, true) }
+            else {
+                if s.project.root.is_empty() { s.scan(std.path.parent(value) ?? "", false) }
+                s.jump(Hit { path: value.clone() })
+            }
+        }
+        .Goto => {
+            let n = std.num.parse_u64(value) ?? 0
+            if n > 0 { s.tabs[s.active].edit.goto(n - 1) }
+        }
+        .Find => {
+            s.needle = value.clone()
+            if s.tabs[s.active].edit.find_next(value) {
+                if shift { s.prompt(.Replace) }
+            } else { s.note = "No match" }
+        }
+        .Replace => {
+            if s.tabs[s.active].edit.selected() == s.needle { s.tabs[s.active].edit.insert(value) }
+        }
+        .Search => {
+            if !value.is_empty() && !s.project.root.is_empty() {
+                s.note = "Searching…"
+                s.pending.push_back(.Search(s.project.root.clone(), value.clone()))
+            }
+        }
+        .Edit => {}
+    }
+    s.reveal()
+}
+
+fn State.type_text(mut s: State, text: str) {
+    if s.mode is .Settings { return }
+    if s.mode is .Edit && s.console.focused && s.show_output { s.console.send(text); return }
+    if s.mode is .Edit {
+        if text.contains("\r") { s.tabs[s.active].edit.insert(text.replace("\r\n", "\n").replace("\r", "\n")) }
+        else { s.tabs[s.active].edit.type_character(text) }
+        s.reveal()
+    } else if s.input.len() + text.len() < 2048 {
+        s.input.push(text)
+        s.choices_for()
+    }
+}
+
+fn State.key(mut s: State, w: ui.Window, key: ui.KeyIn, mods: ui.Mods) needs { ui.WindowHost, ui.desktop.Host } {
+    let cmd = mods.cmd
+    let shift = mods.shift
+    let ch = match key {
+        .Char { ch } => std.text.ascii_lower_str(std.text.from_scalar(ch))
+        .Space => " "
+        _ => ""
+    }
+    if cmd && ch == "," { s.prompt(.Settings); return }
+    if mods.ctrl && ch == "t" { s.action(w, "Terminal"); return }
+    if s.console.focused && s.show_output && s.mode is .Edit {
+        if cmd && ch == "v" {
+            if w.clipboard_read() is .Some(text) {
+                if !safe_terminal_paste(text) {
+                    s.note = "Paste a single command without control sequences"
+                } else { s.console.send(text) }
+            }
+            return
+        }
+        if !cmd { s.console.key(key, mods); return }
+        if ch != "j" && ch != "p" && ch != "q" { return }
+    }
+    if cmd && ch == "v" {
+        if w.clipboard_read() is .Some(text) { s.type_text(text) }
+        return
+    }
+    if !(s.mode is .Edit) {
+        match key {
+            .Escape => s.mode = .Edit
+            .Left | .Right => if s.mode is .Settings { s.configure(key is .Left) }
+            .Enter | .Tab => s.accept(w, shift)
+            .Up => if s.choice > 0 { s.choice -= 1 }
+            .Down => if s.choice + 1 < s.choices.len() { s.choice += 1 }
+            .Backspace => {
+                if !s.input.is_empty() { s.input = s.input[0..std.text.prev_grapheme(s.input, s.input.len())].clone() }
+                s.choices_for()
+            }
+            _ => if !cmd && !mods.ctrl { s.type_text(if shift { std.text.ascii_upper_str(ch) } else { ch.clone() }) }
+        }
+        return
+    }
+    let i = s.active
+    let rows = s.rows()
+    if cmd && !ch.is_empty() {
+        match ch {
+            "p" => s.prompt(if shift { .Commands } else { .Files })
+            "s" => s.save(shift)
+            "o" => s.action(w, if shift { "Open folder" } else { "Open file" })
+            "w" => s.close_request(w, false)
+            "q" => s.close_request(w, true)
+            "n" => s.action(w, if shift { "New project" } else { "New file" })
+            "f" => s.prompt(if shift { .Search } else { .Find })
+            "r" => s.action(w, "Replace")
+            "g" => { let _ = s.tabs[i].edit.find_next(s.needle) }
+            "b" => s.action(w, if shift { "Blood · Build" } else { "Toggle sidebar" })
+            "j" => s.action(w, "Toggle output")
+            "d" => s.action(w, "Duplicate line")
+            "/" => s.action(w, "Toggle comment")
+            "a" => {
+                let end = s.tabs[i].edit.data.end()
+                s.tabs[i].edit.sel = Selection { head: end }
+            }
+            "z" => if shift { s.tabs[i].edit.redo() } else { s.tabs[i].edit.undo() }
+            "y" => s.tabs[i].edit.redo()
+            "c" | "x" => if !s.tabs[i].edit.sel.empty() {
+                if w.clipboard_write(s.tabs[i].edit.selected()) && ch == "x" { s.tabs[i].edit.insert("") }
+            }
+            "k" => s.action(w, "Blood · Check")
+            "t" => s.action(w, "Blood · Test")
+            "." => s.action(w, "Local completion")
+            "[" => s.active = (i + s.tabs.len() - 1) % s.tabs.len()
+            "]" => s.active = (i + 1) % s.tabs.len()
+            _ => {}
+        }
+    } else if mods.ctrl && ch == "g" { s.prompt(.Goto) }
+    else if mods.ctrl && ch == " " { s.prompt(.Complete) }
+    else {
+        match key {
+            .Left | .Right | .Home | .End => s.tabs[i].edit.horizontal(key is .Right | .End, .{ extend: shift, word: mods.opt, edge: cmd || key is .Home | .End })
+            .Up | .Down => {
+                if cmd {
+                    let pos = if key is .Up { Point {} } else { s.tabs[i].edit.data.end() }
+                    s.tabs[i].edit.place(pos, shift)
+                } else { s.tabs[i].edit.vertical(key is .Down, .{ extend: shift }) }
+            }
+            .PageUp | .PageDown => s.tabs[i].edit.vertical(key is .PageDown, .{ extend: shift }, rows)
+            .Backspace | .Delete => s.tabs[i].edit.erase(key is .Delete, .{ word: mods.opt, edge: cmd })
+            .Enter => s.tabs[i].edit.newline()
+            .Tab => s.tabs[i].edit.insert("    ")
+            .Escape => {
+                s.show_output = false
+                let head = s.tabs[i].edit.sel.head
+                s.tabs[i].edit.place(head)
+            }
+            .F { n } => if n == 12 { s.action(w, "LSP · Definition") } else if n == 1 { s.prompt(.Commands) }
+            .Char { ch } => if !mods.ctrl && !cmd && ch >= 32 { s.type_text(std.text.from_scalar(ch)) }
+            .Space => s.type_text(" ")
+            _ => {}
+        }
+    }
+    s.reveal()
+}

@@ -1,0 +1,187 @@
+namespace bloodcode
+
+fn State.point(mut s: State, x: f32, y: f32, extend: bool) {
+    let col = std.num.max(0.0, (x - s.side() - 70.0) / s.cell + 0.5).to_u64()
+    let row = std.num.max(0.0, (y - TOP) / LINE).to_u64()
+    let i = s.active
+    let target = s.tabs[i].edit.top + row
+    let column = s.tabs[i].edit.left + col
+    s.tabs[i].edit.goto(target, column, extend)
+}
+
+fn State.click(mut s: State, w: ui.Window, x: f32, y: f32, mods: ui.Mods) needs { ui.WindowHost, ui.desktop.Host } {
+    let side = s.side()
+    let width = s.width
+    let bottom = s.bottom()
+    if !(s.mode is .Edit) {
+        if (x - width * 0.5).abs() < 245.0 && y >= 144.0 && y < 384.0 {
+            let at = ((y - 144.0) / 30.0).to_u64() + s.choice - std.num.min(7, s.choice)
+            if at < s.choices.len() { s.choice = at; s.accept(w, false); return }
+        }
+        s.mode = .Edit
+        return
+    }
+    s.console.focused = s.console.shown && s.show_output && y > bottom && x > side
+    if y < HEADER {
+        if x > width - 42.0 { s.prompt(.Commands) }
+        else if x > width - 75.0 { s.action(w, "Toggle output") }
+        else if x > width - 113.0 { s.action(w, "Blood · Build") }
+        else if x > width - 196.0 { s.action(w, "Blood · Check") }
+        else if x >= 300.0 && x < std.num.max(300.0, width * 0.5 - 150.0) + 300.0 && x >= width * 0.5 - 150.0 { s.prompt(.Files) }
+        else if x > 252.0 && x < 292.0 { s.action(w, "Open folder") }
+        else if x >= 215.0 && x <= 252.0 { s.action(w, "Toggle sidebar") }
+        return
+    }
+    if y >= s.height - STATUS {
+        if x < 72.0 { s.action(w, "Git · Status") }
+        else if x > width - 42.0 { s.prompt(.Settings) }
+        else if x > width - 150.0 { s.action(w, "LSP · Symbols") }
+        else if x > width - 360.0 { s.prompt(.Goto) }
+        else { s.action(w, "Toggle output") }
+        return
+    }
+    if !s.hide_tree && (x - side).abs() <= 4.0 { s.drag = .Sidebar; return }
+    if x < side {
+        if y < 87.0 {
+            if x > side - 47.0 { s.action(w, "Refresh files") }
+            else if x > side - 84.0 { s.prompt(.Search) }
+            else if x > side - 120.0 { s.action(w, "New file") }
+        } else if y < TREE_Y { s.action(w, "Open folder") }
+        else {
+            let index = s.tree_top + ((y - TREE_Y) / 27.0).to_u64()
+            if index >= s.project.visible.len() { return }
+            let i = s.project.visible[index]
+            if s.project.entries[i].folder {
+                s.project.entries[i].expanded = !s.project.entries[i].expanded
+                s.project.filter()
+            } else { s.jump(Hit { path: s.project.entries[i].path.clone() }) }
+        }
+        return
+    }
+    if y < 87.0 {
+        let slot = ((x - side) / TAB).to_u64()
+        let i = s.first_tab + slot
+        if slot < s.tab_count() && i < s.tabs.len() {
+            s.active = i
+            if x - side - slot.to_f32() * TAB > TAB - 32.0 { s.close_request(w, false) }
+            s.reveal()
+        } else if x - side - std.num.min(s.tab_count(), s.tabs.len() - s.first_tab).to_f32() * TAB < 38.0 {
+            s.action(w, "New file")
+        }
+    } else if s.show_output && y >= bottom - 4.0 {
+        if y < bottom + 5.0 { s.drag = .Panel }
+        else if y < bottom + 40.0 {
+            if x > width - 45.0 { s.show_output = false; s.console.focused = false }
+            else if x < side + 40.0 { s.action(w, "Terminal") }
+        }
+        else if s.console.shown { s.console.focused = true }
+        else {
+            let i = s.output_top + ((y - bottom - 40.0) / OUTPUT_ROW).to_u64()
+            if i < s.report.rows.len() { let hit = s.report.rows[i].clone(); s.jump(hit) }
+        }
+    } else if y >= 115.0 {
+        if s.welcome() {
+            let center = (s.width + s.side()) * 0.5
+            let top = (s.bottom() + TOP) * 0.5
+            if (x - center).abs() < 145.0 && y >= top && y < top + 128.0 {
+                if y < top + 32.0 { s.action(w, "Open folder") }
+                else if y < top + 64.0 { s.action(w, "Open file") }
+                else if y < top + 96.0 { s.prompt(.Commands) }
+                else { s.action(w, "New project") }
+                return
+            }
+        }
+        s.point(x, y, mods.shift)
+        if mods.cmd { s.action(w, "LSP · Definition") } else { s.drag = .Selection }
+    } else { s.prompt(.Files) }
+}
+
+fn State.scroll(mut s: State, dy: f32, dx: f32) {
+    let i = s.active
+    if dx.abs() > dy.abs() && s.pointer_x > s.side() {
+        let left = s.tabs[i].edit.left.to_f32() + dx / s.cell
+        s.tabs[i].edit.left = std.num.clamp(left, 0.0, 1000000.0).to_u64()
+        return
+    }
+    s.wheel += dy
+    let steps = (s.wheel / LINE).to_i64()
+    s.wheel -= steps.to_f32() * LINE
+    if steps == 0 { return }
+    if s.pointer_x < s.side() {
+        s.tree_top = scroll_at(s.tree_top, steps, s.project.visible.len(), ((s.height - TREE_Y - STATUS) / 27.0).to_u64())
+    } else if s.show_output && s.pointer_y >= s.bottom() {
+        if s.console.shown { s.console.scroll -= steps; return }
+        s.output_top = scroll_at(s.output_top, steps, s.report.rows.len(), ((s.panel - 40.0) / OUTPUT_ROW).to_u64())
+    } else {
+        let row = scroll_at(s.tabs[i].edit.top, steps, s.tabs[i].edit.data.rows(), s.rows())
+        s.tabs[i].edit.top = row
+    }
+}
+
+fn scroll_at(current: u64, delta: i64, total: u64, visible: u64) -> u64 {
+    let limit = total - std.num.min(total, visible)
+    std.num.clamp(current.to_i64() + delta, 0, limit.to_i64()).to_u64()
+}
+
+fn State.event(mut s: State, mut w: ui.Window, ev: ui.engine.HostEvent) -> bool needs { ui.WindowHost, ui.desktop.Host } {
+    if ev.kind == ui.EV_ALERT {
+        if s.confirm == "tools" {
+            let action = s.requested_action.clone()
+            let allowed = ev.b == ui.ALERT_CONFIRM && s.requested_root == s.project.root
+            s.requested_root = ""
+            s.requested_action = ""
+            s.confirm = ""
+            if allowed {
+                s.trusted = s.project.root.clone()
+                s.action(w, action)
+            } else { s.note = "Developer tools remain disabled" }
+            return true
+        }
+        if ev.b == ui.ALERT_CONFIRM {
+            if s.confirm == "quit" { s.quit = true }
+            if s.confirm == "close" { s.close_tab() }
+        }
+        s.confirm = ""
+        return true
+    }
+    if !s.confirm.is_empty() { return false }
+    if ev.kind == ui.engine.EV_QUIT { s.close_request(w, true); return true }
+    let .Some(input) = w.event_input(ev, s.pointer_x, s.pointer_y) else { return false }
+    match move input {
+        .Resize { width, height } => {
+            s.width = std.num.max(760.0, width)
+            s.height = std.num.max(480.0, height)
+            s.sidebar = std.num.min(s.sidebar, s.width - 460.0)
+            s.panel = std.num.min(s.panel, s.height - 250.0)
+            s.reveal()
+        }
+        .Down { x, y } => { s.pointer_x = x; s.pointer_y = y; s.click(w, x, y, ui.engine.mac_mods(ev.mods)) }
+        .Up { .. } | .Cancel => { s.drag = .None; return false }
+        .Move { x, y } => {
+            s.pointer_x = x
+            s.pointer_y = y
+            match s.drag {
+                .None => {
+                    let cursor: ui.PointerCursor = if !s.hide_tree && (s.side() - x).abs() < 4.0 { .ResizeEW }
+                    else if s.show_output && (s.bottom() - y).abs() < 4.0 { .ResizeNS }
+                    else if x > s.side() && y > TOP && y < s.bottom() { .Text } else { .Default }
+                    let _ = w.set_cursor(cursor)
+                    return false
+                }
+                .Selection => s.point(x, y, true)
+                .Sidebar => s.sidebar = std.num.clamp(x, 184.0, s.width - 460.0)
+                .Panel => s.panel = std.num.clamp(s.height - y - STATUS, 100.0, s.height - 250.0)
+            }
+        }
+        .Wheel { dx, dy, .. } => s.scroll(dy, dx)
+        .Key { key, mods } => {
+            if ev.kind == ui.engine.EV_TEXT && !mods.cmd && !mods.ctrl && ev.b >= 32 && ev.b != 127 && ev.b < 63232 {
+                s.type_text(std.text.from_scalar(ev.b.to_u32()))
+            } else { s.key(w, key, mods) }
+        }
+        .Preedit { text, .. } => s.preedit = move text
+        .Commit { text, .. } => { s.preedit = ""; s.type_text(text) }
+        _ => return false
+    }
+    true
+}

@@ -1,0 +1,119 @@
+/// The shell is opt-in. Only keystrokes routed to a focused terminal reach
+/// the PTY. Compiler and Git jobs always use their own fixed argument lists.
+namespace bloodcode
+
+fn safe_terminal_paste(text: str) -> bool {
+    if text.len() > 65536 { return false }
+    for i in 0..text.len() {
+        if text.byte(i) < 32 || text.byte(i) == 127 { return false }
+    }
+    true
+}
+
+struct Console {
+    screens: Vec<vt.Terminal> = []
+    shown: bool = false
+    focused: bool = false
+    root: str = ""
+    input: std.bytes.Bytes = std.bytes.Bytes.new()
+    scroll: i64 = 0
+}
+
+fn Console.send(mut term: Console, text: str) {
+    if term.input.len() + text.len() <= 65536 { term.input.push_str(text) }
+}
+
+fn Console.key(mut term: Console, key: ui.KeyIn, mods: ui.Mods) {
+    let text = match key {
+        .Enter => "\r"
+        .Backspace => "\x7f"
+        .Tab => "\t"
+        .Escape => "\x1b"
+        .Up => "\x1b[A"
+        .Down => "\x1b[B"
+        .Right => "\x1b[C"
+        .Left => "\x1b[D"
+        .Home => "\x01"
+        .End => "\x05"
+        .Delete => "\x1b[3~"
+        .Space => " "
+        .Char { ch } => {
+            if mods.ctrl && ch >= 64 && ch <= 127 { std.text.from_scalar(ch & 31) }
+            else { std.text.from_scalar(ch) }
+        }
+        _ => ""
+    }
+    term.send(text)
+}
+
+fn Console.refresh(mut term: Console, mut sessions: Vec<pty.Pty>, rows: u64, cols: u64) -> bool needs { pty.PtySys, std.os.Libc } {
+    let changed = false
+    let size = pty.WinSize.new(rows.to_u16(), cols.to_u16())
+    if sessions.is_empty() {
+        if !term.shown { return false }
+        let opts = pty.SpawnOptions { size, cwd: term.root.clone(), env: .Overlay { set: [("TERM", "xterm-256color")] } }
+        let program = match std.os.target() { .Windows => "C:\\Windows\\System32\\cmd.exe", .MacOs => "/bin/zsh", _ => "/bin/sh" }
+        let args: Vec<str> = match std.os.target() { .Windows => ["/D", "/Q"], .MacOs => ["-f", "-i"], _ => ["-i"] }
+        let shell = pty.Pty.spawn(program, args, opts) catch {
+            std.sys.IoError { .. } => { term.shown = false; term.focused = false; term.input.clear(); return true }
+        }
+        sessions.push_linear(move shell)
+        term.screens.push(vt.Terminal.new(rows, cols))
+        changed = true
+    }
+    if term.screens[0].rows() != rows || term.screens[0].cols() != cols {
+        sessions[0].resize(size) catch { std.sys.IoError { .. } => return false }
+        term.screens[0].resize(rows, cols)
+        changed = true
+    }
+    if term.scroll != 0 {
+        term.screens[0].scroll(.Delta(term.scroll))
+        term.scroll = 0
+        changed = true
+    }
+    if term.input.len() > 0 {
+        term.screens[0].scroll(.Bottom)
+        let sent = sessions[0].write_some(term.input.view_of()) ?? 0
+        term.input.consume(sent)
+    }
+    let data = std.bytes.Bytes.new()
+    let n = sessions[0].read_within(mut data, std.time.millis(0)) ?? 0
+    if n > 0 {
+        term.screens[0].feed(data.view_of())
+        let events: Vec<vt.Event> = []
+        term.screens[0].drain_events(mut events)
+        for event in events {
+            if event is .Reply(bytes) && bytes.len() < 4096 { term.input.push_bytes(bytes.view_of()) }
+        }
+        changed = true
+    } else if sessions[0].is_eof() || sessions[0].try_wait().is_some() {
+        let shell = sessions.pop_linear() catch { NotFound {} => return false }
+        let _ = shell.close()
+        term.screens.clear()
+        term.input.clear()
+        term.shown = false
+        term.focused = false
+        return true
+    }
+    changed && term.shown
+}
+
+fn close_shells(move sessions: Vec<pty.Pty>) needs { pty.PtySys, std.os.Libc } {
+    sessions.drain_with { move shell => let _ = shell.close() }
+}
+
+fn terminal_panel(mut f: ui.engine.FrameBuffers, s: State, c: Colors) {
+    let x = s.side() + 16.0
+    let y = s.bottom() + 39.0
+    let width = s.width - x - 12.0
+    label(mut f, x + 26.0, s.bottom() + 9.0, width - 62.0, "zsh    ·    ${s.console.root}", if s.console.focused { c.green } else { c.dim }, 12.0, 1)
+    if s.console.screens.is_empty() { return }
+    let screen: view vt.Terminal = s.console.screens[0]
+    let cursor = screen.cursor()
+    if s.console.focused && cursor.visible && screen.viewport_offset() == 0 {
+        box_fill(mut f, x + cursor.col.to_f32() * s.cell, y + cursor.row.to_f32() * OUTPUT_ROW, 2.0, 19.0, c.accent)
+    }
+    for i in 0..screen.rows() {
+        label(mut f, x, y + i.to_f32() * OUTPUT_ROW, width, screen.row_text(i), c.ink, 14.0, ui.FACE_USER)
+    }
+}

@@ -1,0 +1,60 @@
+/// Read-only window metadata and process accounting from the installed SDK.
+/// No titles, pixels, keyboard events, menus or accessibility access.
+namespace comparison
+
+@repr(C, nopad)
+struct Usage {
+    // rusage_info_v2, including child and disk I/O counters.
+    words: [u64; 20] = [0u64; 20]
+}
+
+@repr(C, nopad)
+@derive(Copy)
+struct Base { numer: u32 = 1, denom: u32 = 1 }
+
+extern service Mac {
+    fn windows(options: u32, relative: u32) -> u64 = "CGWindowListCopyWindowInfo"
+    fn count(list: u64) -> i64 = "CFArrayGetCount"
+    fn item(list: u64, index: i64) -> u64 = "CFArrayGetValueAtIndex"
+    fn string(allocator: u64, @ptr bytes: [u8], length: i64, enc: u32, external: u8) -> u64 = "CFStringCreateWithBytes"
+    fn value(dict: u64, key: u64) -> u64 = "CFDictionaryGetValue"
+    fn integer(value: u64, kind: i64, mut out: i64) -> u8 = "CFNumberGetValue"
+    fn release(object: u64) = "CFRelease"
+    fn usage(pid: i32, version: i32, mut out: Usage) -> i32 = "proc_pid_rusage"
+    fn timebase(mut out: Base) -> i32 = "mach_timebase_info"
+}
+
+fn number(dict: u64, key: str) -> i64 needs { Mac } {
+    if dict == 0 { return -1 }
+    let name = Mac.string(0, key, key.len().to_i64(), 0x08000100, 0)
+    if name == 0 { return -1 }
+    defer Mac.release(name)
+    let value = Mac.value(dict, name)
+    let out: i64 = 0
+    if value == 0 || Mac.integer(value, 4, mut out) == 0 { return -1 }
+    out
+}
+
+fn visible(pid: u64) -> bool needs { Mac } {
+    let list = Mac.windows(1, 0)
+    if list == 0 { return false }
+    defer Mac.release(list)
+    let name = "kCGWindowBounds"
+    let key = Mac.string(0, name, name.len().to_i64(), 0x08000100, 0)
+    if key == 0 { return false }
+    defer Mac.release(key)
+    for i in 0..Mac.count(list) {
+        let item = Mac.item(list, i)
+        if number(item, "kCGWindowOwnerPID") != pid.to_i64() { continue }
+        if number(item, "kCGWindowLayer") != 0 { continue }
+        let bounds = Mac.value(item, key)
+        if number(bounds, "Width") >= 500 && number(bounds, "Height") >= 300 { return true }
+    }
+    false
+}
+
+fn cpu_us(stats: Usage) -> u64 needs { Mac } {
+    let tb = Base {}
+    if Mac.timebase(mut tb) != 0 || tb.denom == 0 { return 0 }
+    (stats.words[2] + stats.words[3]) * tb.numer.to_u64() / tb.denom.to_u64() / 1000
+}

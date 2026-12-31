@@ -1,0 +1,16 @@
+Package {
+    name: "displaybench"
+    src: "src"
+    entry: "displaybench.main"
+    ffi: Ffi {
+        symbols: [
+            "CGWindowListCopyWindowInfo", "CFArrayGetCount", "CFArrayGetValueAtIndex",
+            "CFStringCreateWithBytes", "CFDictionaryGetValue", "CFNumberGetValue", "CFRelease",
+            "CGPreflightScreenCaptureAccess", "CGPreflightPostEventAccess", "CGWindowListCreateImage",
+            "CGImageGetWidth", "CGImageGetHeight", "CGImageGetBytesPerRow", "CGImageGetDataProvider",
+            "CGDataProviderCopyData", "CFDataGetLength", "CFDataGetBytes",
+            "CGImageGetBitsPerPixel"
+        ]
+        macos: Link { frameworks: ["CoreGraphics", "CoreFoundation"] }
+    }
+}

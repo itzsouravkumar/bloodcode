@@ -1,0 +1,7 @@
+namespace website
+
+fn showcase() -> str {
+    r##"<section id="features">
+<div class="sectionhead"><h2>One workspace, any language</h2><a href="guide.html">Editor guide @arrow-up-right@</a></div>
+<div class="stage">@SCREENS@</div></section>"##
+}

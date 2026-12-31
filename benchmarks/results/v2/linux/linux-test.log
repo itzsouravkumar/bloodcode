@@ -1,0 +1,5 @@
+note: test verdict cache disabled for src: native link inputs could not be proved
+query-v2 test scope=workspace
+bloodcode.structural splices agree with a flat string (depth 0, Direct) native
+  pass cases=8
+ok listed=0 picked=21 executed=21 passed=21 failed=0 skipped=0 refused=0

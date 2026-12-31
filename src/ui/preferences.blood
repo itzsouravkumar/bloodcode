@@ -1,0 +1,125 @@
+namespace bloodcode
+
+@derive(Copy)
+struct Preferences {
+    size: u64 = 14
+    numbers: bool = true
+    highlight: bool = true
+    alternate: bool = false
+    light: bool = false
+    sidebar: bool = true
+    accent: u64 = 0
+}
+
+fn Preferences.parse(text: str) -> Preferences {
+    let p = Preferences {}
+    for line in text.lines() {
+        let kv = line.split("=")
+        if kv.len() != 2 { continue }
+        match kv[0] {
+            "size" => p.size = std.num.clamp(std.num.parse_u64(kv[1]) ?? 14, 11, 18)
+            "numbers" => p.numbers = kv[1] != "off"
+            "highlight" => p.highlight = kv[1] != "off"
+            "sidebar" => p.sidebar = kv[1] != "off"
+            "font" => p.alternate = kv[1] == "alternate"
+            "theme" => p.light = kv[1] == "light"
+            "accent" => p.accent = std.num.min(2, std.num.parse_u64(kv[1]) ?? 0)
+            _ => {}
+        }
+    }
+    p
+}
+
+fn switch_label(enabled: bool) -> str { if enabled { "on" } else { "off" } }
+
+fn Preferences.typeface(p: Preferences) -> str {
+    if !p.alternate { return mono_font() }
+    match std.os.target() {
+        .MacOs => "Monaco"
+        .Windows => "Courier New"
+        _ => "Liberation Mono"
+    }
+}
+
+fn Preferences.serialize(p: Preferences) -> str {
+    let font = if p.alternate { "alternate" } else { "system" }
+    let theme = if p.light { "light" } else { "blood" }
+    "size=${p.size}\nfont=$font\nnumbers=${switch_label(p.numbers)}\nhighlight=${switch_label(p.highlight)}\nsidebar=${switch_label(p.sidebar)}\ntheme=$theme\naccent=${p.accent}\n"
+}
+
+fn settings_dir() -> str needs { std.sys.Env } {
+    let .Some(dir) = std.sys.config_dir() else { return "" }
+    if !std.path.OsPath.from_str(dir).is_absolute() { return "" }
+    std.path.join(dir,"bloodcode")
+}
+
+fn State.load_prefs(mut s: State) needs { std.sys.Fs, std.sys.Env } {
+    let dir = settings_dir()
+    if dir.is_empty() { return }
+    let text = read_source(std.path.join(dir,"editor.conf"),4096) ?? ""
+    s.prefs = Preferences.parse(text)
+    s.light = s.prefs.light
+    s.hide_tree = !s.prefs.sidebar
+}
+
+fn State.persist_prefs(mut s: State) needs { std.sys.Fs, std.sys.Env } {
+    s.prefs.light = s.light
+    s.prefs.sidebar = !s.hide_tree
+    let dir = settings_dir()
+    if dir.is_empty() { s.note = "Settings apply to this session"; return }
+    std.sys.Fs.make_dir_all(dir) catch { std.sys.IoError { .. } => { s.note = "Cannot create settings folder"; return } }
+    std.sys.write_text(std.path.join(dir,"editor.conf"),s.prefs.serialize()) catch {
+        std.sys.IoError { .. } => { s.note = "Could not save editor settings"; return }
+    }
+    s.note = "Settings saved"
+}
+
+fn State.preference_rows(mut s: State) {
+    let p = s.prefs
+    let accent = match p.accent { 0 => "Crimson", 1 => "Ember", _ => "Rose" }
+    let theme = if s.light { "Light" } else { "Blood" }
+    for name in ["Theme     /     $theme", "Accent     /     $accent", "Font     /     ${p.typeface()}",
+        "Text size     /     ${p.size} pt     (11–18)", "Line numbers     /     ${switch_label(p.numbers)}",
+        "Highlight current line     /     ${switch_label(p.highlight)}", "Sidebar     /     ${switch_label(!s.hide_tree)}", "Restore defaults"] {
+        s.choices.push(Hit { path: "", label: name.clone() })
+    }
+}
+
+fn State.configure(mut s: State, reverse: bool) {
+    let at = s.choice
+    match at {
+        0 => s.light = !s.light
+        1 => s.prefs.accent = (s.prefs.accent + (if reverse { 2 } else { 1 })) % 3
+        2 => s.prefs.alternate = !s.prefs.alternate
+        3 => s.prefs.size = 11 + (s.prefs.size - 11 + (if reverse { 7 } else { 1 })) % 8
+        4 => s.prefs.numbers = !s.prefs.numbers
+        5 => s.prefs.highlight = !s.prefs.highlight
+        6 => s.hide_tree = !s.hide_tree
+        _ => { s.prefs = Preferences {}; s.light = false; s.hide_tree = false }
+    }
+    s.pref_changed = true
+    s.prompt(.Settings)
+    s.choice = at
+}
+
+fn apply_font(mut w: ui.Window, mut s: State) needs { ui.WindowHost } {
+    let font = s.prefs.typeface()
+    let _ = w.font(ui.FACE_USER, font, 0)
+    s.cell = w.measure_text("0000000000", s.prefs.size.to_f32(), 0, font) / 10.0
+    if s.cell < 4.0 || s.cell > 16.0 { s.cell = s.prefs.size.to_f32()*0.6 }
+    s.reveal()
+}
+
+test "settings reject bad sizes, round trip and restore defaults" {
+    let p = Preferences.parse("size=100000\nnumbers=off\nfont=alternate\naccent=1\n")
+    assert p.size == 18 && p.alternate && !p.numbers
+    assert Preferences.parse(p.serialize()).serialize() == p.serialize()
+    let s = State.new("blood")
+    s.prompt(.Settings)
+    s.choice = 3
+    s.configure(false)
+    assert s.prefs.size == 15 && s.choice == 3
+    s.choice = 7
+    s.configure(false)
+    assert s.prefs.size == 14 && s.choices.len() == 8
+}

@@ -1,0 +1,122 @@
+/// Separate release entry point. Uses the editor implementation directly
+/// and confines writes to a disposable workspace.
+namespace bloodcode
+
+fn samples(name: str, mut times: Vec<u64>) needs { std.sys.Stdio } {
+    for i in 0..times.len() { std.sys.Stdio.eprintln("$name,${i + 1},${times[i]}") }
+    times.clear()
+}
+
+fn measure_server(root: str, language: str, compiler: str)
+    -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let c = language == "c"
+    let path = if c { "$root/sample.c" } else { "$root/src/main.blood" }
+    let text = if c { "int answer(void) { return 42; }\nint main(void) { return answer(); }\n" }
+        else { "namespace sample\nfn answer() -> u8 { 42 }\npub fn main() -> u8 { answer() }\n" }
+    std.sys.write_text(path, text)?
+    let times: Vec<u64> = []
+    let methods: Vec<str> = ["hover", "definition", "documentSymbol"]
+    if c { methods.push("completion") }
+    for op in methods {
+        for _ in 0..15 {
+            let probe = Probe { language: language.clone(), root: root.clone(), compiler: compiler.clone(),
+                path: path.clone(), text: text.clone(), method: op.clone(), row: if c { 1 } else { 2 },
+                units: if c { 27 } else { 24 } }
+            let timer = std.time.Timer.start()
+            let result = inspect_source(probe)
+            times.push(timer.elapsed_ns())
+            if result.failed || result.rows.is_empty() || (op == "definition" && !result.jump) {
+                std.sys.Stdio.eprintln("Failed $language $op  ${result.title}")
+                return false
+            }
+        }
+        samples("${language}_$op", mut times)
+    }
+    true
+}
+
+fn measure_workloads(compiler: str, source: str)
+    -> u8 needs { std.sys.Env, std.os.Libc, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Process, ui.WindowHost } fails { std.sys.IoError, std.Malformed } {
+    let temp = std.r#test.TempDir.with_prefix("bloodcode-perf")?
+    defer temp.close_quiet()
+    std.sys.Stdio.eprintln("operation,trial,elapsed_ns")
+    let root = temp.path()
+    let path = temp.join("large.blood")?
+    let line = "pub fn calculate(value: u64) -> u64 { value * 17 + 51 }\n"
+    let text = std.text.repeat(line, 200000)
+    std.sys.write_text(path, text)?
+    let open: Vec<u64> = []
+    let save: Vec<u64> = []
+    for _ in 0..15 {
+        let timer = std.time.Timer.start()
+        let .Some(doc) = open_source(path) else { return 11 }
+        open.push(timer.elapsed_ns())
+        if doc.edit.data.rows() != 200001 { return 12 }
+        let writing = std.time.Timer.start()
+        let request = Save { tab: 0, path: path.clone(), text: doc.edit.data.text(), expected: doc.stamp, revision: 0 }
+        if persist(request).is_none() { return 13 }
+        save.push(writing.elapsed_ns())
+    }
+    if std.sys.Fs.read_text(path)? != text { return 14 }
+    samples("file_11MB_open", mut open)
+    samples("file_11MB_serialize_save", mut save)
+    let scan: Vec<u64> = []
+    let search: Vec<u64> = []
+    for _ in 0..15 {
+        let timer = std.time.Timer.start()
+        let project = Project.scan_fast(source)
+        scan.push(timer.elapsed_ns())
+        if project.entries.len() < 681 || project.truncated || project.unreadable != 0 { return 15 }
+        let query = std.time.Timer.start()
+        let hits = search_project_fast(source, "no-match-bloodcode-benchmark-8497")
+        search.push(query.elapsed_ns())
+        if !hits.is_empty() { return 16 }
+    }
+    samples("std_scan", mut scan)
+    samples("std_search_miss", mut search)
+    std.sys.Fs.make_dir_all("$root/src")?
+    std.sys.write_text("$root/package.blood", "Package { name: \"sample\", src: \"src\", entry: \"sample.main\" }\n")?
+    if !measure_server(root, "blood", compiler)? { return 17 }
+    if !measure_server(root, "c", compiler)? { return 18 }
+
+    let s = State.new(compiler)
+    s.project = Project.scan_fast(source)
+    let .Some(doc) = open_source(path) else { return 19 }
+    s.add(move doc)
+    let w = ui.Window.open(s.width, s.height, "Bloodcode benchmark", .Dark,
+        .Standard { start_hidden: true, tabbed: true, min_w_pt: 760.0, min_h_pt: 480.0 })
+    if !w.is_open() { return 20 }
+    defer { w.close() }
+    let _ = w.font(ui.FACE_USER, mono_font(), 0)
+    s.cell = w.measure_text("0000000000", 14.0, 0, mono_font()) / 10.0
+    let frames: Vec<u64> = []
+    let typed: Vec<u64> = []
+    // Record preparation and offscreen submission. No physical key event,
+    // display refresh, swapchain acquisition or compositor time is included.
+    for i in 0..320 {
+        s.tabs[0].edit.goto(100000 + i, 14)
+        s.reveal()
+        let timer = std.time.Timer.start()
+        s.type_text("x")
+        present(mut w, mut s, true)
+        if i >= 20 { typed.push(timer.elapsed_ns()) }
+        s.tabs[0].edit.undo()
+        let scroll = std.time.Timer.start()
+        s.pointer_x = 500.0
+        s.scroll(22.0, 0.0)
+        present(mut w, mut s, true)
+        if i >= 20 { frames.push(scroll.elapsed_ns()) }
+    }
+    if s.tabs[0].edit.data.text() != text { return 21 }
+    samples("type_offscreen_submit", mut typed)
+    samples("scroll_offscreen_submit", mut frames)
+    0
+}
+
+pub fn workloads() -> u8 needs { std.sys.Env, std.os.Libc, std.sys.Fs, std.sys.Stdio, std.sys.Clock, std.sys.Process, ui.WindowHost } {
+    if (std.sys.Env.arg(0) ?? "") == "--paired" { return paired_measurements() }
+    let source = std.sys.Fs.resolve(".toolchain/blood/std") ?? ""
+    if (std.sys.Env.arg(0) ?? "") == "--search" { return search_comparison(source) }
+    if (std.sys.Env.arg(0) ?? "") == "--index" { return index_benchmark(source) }
+    measure_workloads(compiler_path(), source) ?? 10
+}

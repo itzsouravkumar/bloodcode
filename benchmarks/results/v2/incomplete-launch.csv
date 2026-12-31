@@ -1,0 +1,2 @@
+app,workload,trial,first_window_us,sample_ms,processes,accounted,rss_KiB,footprint_bytes,cpu_us,idle_wakeups,pageins,disk_read_bytes,disk_write_bytes
+VS Code,stdlib,0,1948674,6000,11,10,1530688,1270559296,13754227,0,11216,286339072,24940544

@@ -1,0 +1,191 @@
+namespace bloodcode
+
+fn word_byte(c: u8) -> bool { std.text.is_ascii_alnum(c) || c == '_' || c >= 128 }
+
+fn cells(line: str) -> u64 {
+    if !line.contains("\t") && std.text.is_ascii(line) { return line.len() }
+    let n: u64 = 0
+    let k: u64 = 0
+    while k < line.len() {
+        let end = std.text.next_grapheme(line, k)
+        n += if line.byte(k) == '\t' { 4 } else { std.text.grapheme_width(line[k..end]) }
+        k = end
+    }
+    n
+}
+
+fn column_at(line: str, goal: u64) -> u64 {
+    if goal == 0 { return 0 }
+    if line.len() <= 8192 && !line.contains("\t") && std.text.is_ascii(line) { return std.num.min(line.len(),goal) }
+    let col: u64 = 0
+    let width: u64 = 0
+    while col < line.len() && width < goal {
+        let next = std.text.next_grapheme(line, col)
+        width += if line.byte(col) == '\t' { 4 } else { std.text.grapheme_width(line[col..next]) }
+        if width > goal { break }
+        col = next
+    }
+    col
+}
+
+fn Editor.column(e: Editor) -> u64 {
+    let p = e.sel.head
+    cells(e.data.line(p.row)[0..p.col])
+}
+
+fn Editor.goto(mut e: Editor, row: u64, col: u64 = 0, extend: bool = false) {
+    let r = std.num.min(row, e.data.rows() - 1)
+    let at = column_at(e.data.line(r), col)
+    e.place(Point { row: r, col: at }, extend)
+}
+
+@derive(Copy)
+struct Motion {
+    extend: bool = false
+    word: bool = false
+    edge: bool = false
+}
+
+fn Editor.vertical(mut e: Editor, down: bool, motion: Motion = Motion {}, count: u64 = 1) {
+    let row = e.sel.head.row
+    let goal = e.goal ?? e.column()
+    e.goto(if down { row + count } else { row - std.num.min(row, count) }, goal, motion.extend)
+    e.goal = .Some(goal)
+}
+
+fn Editor.horizontal(mut e: Editor, right: bool, motion: Motion = Motion {}) {
+    let extend = motion.extend
+    let word = motion.word
+    let edge = motion.edge
+    if !extend && !word && !edge && !e.sel.empty() {
+        let p = if right { e.sel.high() } else { e.sel.low() }
+        e.place(p)
+        return
+    }
+    let p = e.sel.head
+    let line = e.data.line(p.row)
+    if edge {
+        p.col = if right { line.len() } else { 0 }
+    } else if right {
+        if p.col == line.len() {
+            if p.row + 1 < e.data.rows() { p.row += 1; p.col = 0 }
+        } else if word {
+            while p.col < line.len() && !word_byte(line.byte(p.col)) { p.col = std.text.next_grapheme(line, p.col) }
+            while p.col < line.len() && word_byte(line.byte(p.col)) { p.col = std.text.next_grapheme(line, p.col) }
+        } else { p.col = std.text.next_grapheme(line, p.col) }
+    } else if p.col == 0 {
+        if p.row > 0 { p.row -= 1; p.col = e.data.line(p.row).len() }
+    } else if word {
+        while p.col > 0 && !word_byte(line.byte(p.col - 1)) { p.col = std.text.prev_grapheme(line, p.col) }
+        while p.col > 0 && word_byte(line.byte(p.col - 1)) { p.col = std.text.prev_grapheme(line, p.col) }
+    } else { p.col = std.text.prev_grapheme(line, p.col) }
+    e.place(p, extend)
+}
+
+fn Editor.erase(mut e: Editor, forward: bool, motion: Motion = Motion {}) {
+    if e.sel.empty() {
+        let at = e.sel.head
+        let line = e.data.line(at.row)
+        if !forward && !motion.word && !motion.edge && at.col > 0 && at.col < line.len() &&
+            paired(line.byte(at.col - 1)) == line.byte(at.col) && line.byte(at.col) != 0 {
+            e.sel.anchor.col -= 1
+            e.sel.head.col += 1
+        } else {
+            e.horizontal(forward, Motion { extend: true, word: motion.word, edge: motion.edge })
+        }
+    }
+    e.insert("")
+}
+
+fn paired(ch: u8) -> u8 {
+    match ch { '(' => ')', '[' => ']', '{' => '}', _ => 0 }
+}
+
+fn Editor.type_character(mut e: Editor, text: str) {
+    if text.len() != 1 { e.insert(text); return }
+    let ch = text.byte(0)
+    let close = paired(ch)
+    if close != 0 {
+        let inside = e.selected()
+        let pair = "$text${inside}${std.text.from_scalar(close.to_u32())}"
+        e.insert(pair)
+        e.horizontal(false)
+        let last = e.past.len() - 1
+        e.past[last].after = e.sel
+        return
+    }
+    let p = e.sel.head
+    if (ch == ')' || ch == ']' || ch == '}') && e.sel.empty() &&
+        p.col < e.data.line(p.row).len() && e.data.line(p.row).byte(p.col) == ch {
+        e.horizontal(true)
+        return
+    }
+    e.insert(text)
+}
+
+fn Editor.newline(mut e: Editor) {
+    let p = e.sel.low()
+    let line = e.data.line(p.row)
+    let n: u64 = 0
+    while n < p.col && std.text.is_ascii_space(line.byte(n)) { n += 1 }
+    let extra = p.col > 0 && line.byte(p.col - 1) == '{'
+    let value = "\n${line[0..n]}"
+    if extra { value.push("    ") }
+    e.insert(value)
+}
+
+fn Editor.duplicate(mut e: Editor) {
+    let p = e.sel.head
+    let line = e.data.line(p.row).to_owned()
+    e.place(Point { row: p.row, col: line.len() })
+    e.insert("\n$line")
+    e.place(Point { row: p.row + 1, col: p.col })
+}
+
+fn Editor.comment(mut e: Editor, token: str) {
+    let a = e.sel.low().row
+    let z = e.sel.high().row
+    if a != z && e.sel.high().col == 0 { z -= 1 }
+    let undo = for i in a..=z {
+        if !e.data.line(i).starts_with(token) { break false }
+    } else { true }
+    let result = ""
+    for i in a..=z {
+        if i != a { result.push("\n") }
+        let line = e.data.line(i)
+        if undo { result.push(line[token.len()..line.len()]) }
+        else { result.push(token); result.push(line) }
+    }
+    let end = Point { row: z, col: e.data.line(z).len() }
+    e.sel = Selection { anchor: Point { row: a }, head: end }
+    e.insert(result)
+    e.sel.anchor = Point { row: a }
+}
+
+fn Editor.find_next(mut e: Editor, needle: str) -> bool {
+    if needle.is_empty() { return false }
+    let p = e.sel.high()
+    let count = e.data.rows()
+    let row = p.row
+    for step in 0..=count {
+        let line = e.data.line(row)
+        let start = if step == 0 { p.col } else { 0 }
+        if line.find_sub_in(start,line.len(),needle) is .Some(at) {
+            e.sel = Selection { anchor: Point { row, col: at }, head: Point { row, col: at + needle.len() } }
+            e.goal = .None
+            return true
+        }
+        row += 1
+        if row == count { row = 0 }
+    }
+    false
+}
+
+fn Editor.reveal(mut e: Editor, height: u64, width: u64) {
+    let row = e.sel.head.row
+    let col = e.column()
+    if row < e.top { e.top = row }
+    if row >= e.top + height { e.top = row + 1 - height }
+    if col < e.left { e.left = col }
+    if col >= e.left + width { e.left = col + 1 - width }
+}

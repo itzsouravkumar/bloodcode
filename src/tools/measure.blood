@@ -1,0 +1,208 @@
+namespace bloodcode
+
+fn distribution(name: str, mut samples: Vec<u64>) needs { std.sys.Stdio } {
+    samples.sort()
+    std.sys.Stdio.eprintln("$name  n=${samples.len()}  p50_ns=${samples[samples.len() / 2]}  p95_ns=${samples[(samples.len() * 95 - 1) / 100]}")
+}
+
+fn benchmarks(root: str) -> u8 needs { std.sys.Fs, std.os.Libc, std.sys.Stdio, std.sys.Clock } {
+    let path = std.sys.Fs.resolve(root) ?? ""
+    if path.is_empty() { return 2 }
+    let t = std.time.Timer.start()
+    let project = Project.scan_fast(path)
+    let scan = t.elapsed_ns()
+    let source = project.start_file()
+    let opened = std.time.Timer.start()
+    let .Some(doc) = open_source(source) else { return 2 }
+    let load = opened.elapsed_ns()
+    let search = std.time.Timer.start()
+    let hits = search_project_fast(path, "fn ")
+    std.sys.Stdio.eprintln("project_entries=${project.entries.len()}  scan_ns=$scan  first_file_ns=$load  project_search_ns=${search.elapsed_ns()}  hits=${hits.len()}")
+    let line = "pub fn calculate(value: u64) -> u64 { value * 17 + 51 }\n"
+    let body = std.text.repeat(line, 200000)
+    let build = std.time.Timer.start()
+    let editor = Editor.load(body)
+    let elapsed = build.elapsed_ns()
+    std.sys.Stdio.eprintln("bytes=${body.len()}  lines=${editor.data.rows()}  parse_ns=$elapsed  rss_bytes=${std.perf.rss_bytes() ?? 0}")
+    let search_times: Vec<u64> = []
+    for _ in 0..15 {
+        let clock = std.time.Timer.start()
+        if editor.find_next("absent_string") { return 3 }
+        search_times.push(clock.elapsed_ns())
+    }
+    distribution("full document search (miss)", mut search_times)
+    let edits: Vec<u64> = []
+    let rows: Vec<u64> = []
+    editor.goto(100000, 14)
+    for i in 0..3000 {
+        let clock = std.time.Timer.start()
+        editor.insert("x")
+        editor.undo()
+        edits.push(clock.elapsed_ns())
+        if i % 10 == 0 {
+            let timer = std.time.Timer.start()
+            editor.newline()
+            editor.undo()
+            rows.push(timer.elapsed_ns())
+        }
+    }
+    distribution("middle insert + undo", mut edits)
+    distribution("middle newline + undo", mut rows)
+    rows.clear()
+    for i in 0..100 {
+        editor.goto(if i % 2 == 0 { 199900 } else { 100 }, 14)
+        let timer = std.time.Timer.start()
+        editor.newline()
+        editor.undo()
+        rows.push(timer.elapsed_ns())
+    }
+    distribution("alternating distant newline + undo", mut rows)
+    if editor.data.text() != body { return 4 }
+    let s = State.new("")
+    s.project = move project
+    s.add(move doc)
+    let f = ui.engine.FrameBuffers.new()
+    let frame: Vec<u64> = []
+    let input: Vec<u64> = []
+    let n = s.tabs[0].edit.data.rows()
+    let total = n - std.num.min(n, s.rows())
+    for i in 0..500 {
+        s.tabs[0].edit.top = i % (total + 1)
+        let timer = std.time.Timer.start()
+        draw(mut f, mut s)
+        frame.push(timer.elapsed_ns())
+        let clock = std.time.Timer.start()
+        s.type_text("x")
+        draw(mut f, mut s)
+        input.push(clock.elapsed_ns())
+        s.tabs[0].edit.undo()
+    }
+    distribution("source viewport CPU encode", mut frame)
+    distribution("source input through CPU encode", mut input)
+    input.clear()
+    // Include the real explorer and a distant viewport. Keep render submission
+    // separate from CPU preparation so this can run on a headless machine.
+    s.add(Document { path: "large.blood", title: "large.blood", language: "blood", edit: move editor })
+    for i in 0..500 {
+        s.tabs[1].edit.goto(100000 + i, 18)
+        s.reveal()
+        let timer = std.time.Timer.start()
+        s.type_text("x")
+        draw(mut f, mut s)
+        input.push(timer.elapsed_ns())
+        s.tabs[1].edit.undo()
+    }
+    distribution("11.2 MB input through CPU encode", mut input)
+    if s.tabs[1].edit.data.text() != body { return 6 }
+    if f.runs.is_empty() { return 5 }
+    0
+}
+
+fn smoke(w: ui.Window, compiler: str) -> u8 needs { pty.PtySys, std.os.Libc, std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock, ui.WindowHost, ui.desktop.Host } fails { std.sys.IoError, std.Malformed } {
+    let temp = std.r#test.TempDir.with_prefix("bloodcode-smoke")?
+    defer temp.close_quiet()
+    let root = temp.path()
+    if !check_terminal(root) { return 18 }
+    std.sys.Stdio.eprintln("PASS PTY, shell I/O, resize and VT rendering")
+    let git = std.sys.command(git_executable())
+    git.cwd = root.clone()
+    git.args = ["init", "-q"]
+    let init: Option<std.sys.Output> = try std.sys.Process.run(git)
+    if init.is_none() { return 19 }
+    let main = temp.join("src/main.blood")?
+    std.sys.Fs.make_dir_all(temp.join("src")?)?
+    std.sys.write_text(temp.join("package.blood")?, "Package { name: \"example\", src: \"src\", entry: \"example.main\" }\n")?
+    let contents = "namespace example\nfn calculate() -> u8 { 8 }\npub fn main() -> u8 { calculate() }\ntest \"result\" { assert calculate() == 8 }\n"
+    std.sys.write_text(main, contents)?
+    let s = State.new(compiler)
+    prepare(mut s, root)
+    while s.pending.pop_front() is .Some(job) { s.receive(execute(job)) }
+    if s.tabs[0].edit.data.text() != contents { return 10 }
+    if s.trusts_project() { return 24 }
+    s.trusted = s.project.root.clone()
+    if !create_source(temp.join("single.txt")?, "first") || create_source(temp.join("single.txt")?, "second") { return 25 }
+    if std.sys.Fs.read_text(temp.join("single.txt")?)? != "first" { return 26 }
+    let link = temp.join("linked.blood")?
+    std.sys.Fs.symlink(main, link)?
+    if open_source(link).is_some() || create_source(link, "bad") || std.sys.Fs.read_text(main)? != contents { return 27 }
+    std.sys.Stdio.eprintln("PASS initial trust state, exclusive creation and symlink refusal")
+    s.key(w, .End, .{})
+    s.key(w, .Enter, .{})
+    s.type_text("// hello 🙌")
+    s.key(w, .Char { ch: 122 }, .{ cmd: true })
+    s.key(w, .Char { ch: 122 }, .{ cmd: true, shift: true })
+    s.key(w, .Char { ch: 115 }, .{ cmd: true })
+    while s.pending.pop_front() is .Some(job) { s.receive(execute(job)) }
+    if s.tabs[0].edit.dirty() || !std.sys.Fs.read_text(main)?.contains("// hello 🙌") { return 11 }
+    std.sys.Stdio.eprintln("PASS open, edit, Unicode, undo, redo, save")
+    let status = run_tool(root, compiler, "git status")
+    if status.failed || status.rows.len() < 2 { return 20 }
+    std.sys.Stdio.eprintln("PASS Git status")
+    for task in ["check", "test", "build"] {
+        let result = run_tool(root, compiler, task)
+        std.sys.Stdio.eprintln(result.title)
+        if result.failed {
+            for row in result.rows { std.sys.Stdio.eprintln(row.label) }
+            return 12
+        }
+    }
+    s.tabs[0].edit.goto(3, 25)
+    for method in ["hover", "definition", "documentSymbol"] {
+        let clock = std.time.Timer.start()
+        s.inspect(method)
+        while s.pending.pop_front() is .Some(job) { s.receive(execute(job)) }
+        std.sys.Stdio.eprintln("${s.report.title}    rows=${s.report.rows.len()}    elapsed_ms=${clock.elapsed_ms()}")
+        for item in s.report.rows { std.sys.Stdio.eprintln(item.label) }
+        if s.report.failed || s.report.rows.is_empty() { return 13 }
+        if method == "definition" && (!s.report.jump || s.tabs[0].edit.sel.head.row != 2) { return 14 }
+    }
+    let c_file = temp.join("sample.c")?
+    let code = "int answer(void) { return 42; }\nint main(void) { return answer(); }\n"
+    std.sys.write_text(c_file, code)?
+    for method in ["hover", "definition", "documentSymbol", "completion"] {
+        let result = inspect_source(Probe { compiler: "", language: "c", root: root.clone(),
+            path: c_file.clone(), text: code.clone(), method: method.clone(), row: 1, units: if method == "completion" { 27 } else { 25 } })
+        std.sys.Stdio.eprintln("clangd $method    ${result.title}    rows=${result.rows.len()}")
+        if result.failed || result.rows.is_empty() { return 21 }
+        if method == "definition" && (!result.jump || result.rows[0].row != 0) { return 22 }
+        if method == "completion" {
+            let found = for item in result.rows { if item.label == "answer" { break true } } else { false }
+            if !found { return 23 }
+        }
+    }
+    std.sys.write_text(main, "namespace example\npub fn main() -> u8 {\n    missing()\n}\n")?
+    let broken = run_tool(root, compiler, "check")
+    if !broken.failed { return 15 }
+    for row in broken.rows {
+        if row.path == main && row.row == 2 && row.col == 4 {
+            s.jump(row)
+            if s.tabs[0].edit.sel.head.row != 2 { return 16 }
+            std.sys.Stdio.eprintln("PASS compiler error → source navigation")
+            return 0
+        }
+    }
+    for row in broken.rows { std.sys.Stdio.eprintln(row.label) }
+    17
+}
+
+fn check_terminal(root: str) -> bool needs { pty.PtySys, std.os.Libc, std.sys.Clock } {
+    let shells = Vec.new_linear<pty.Pty>()
+    defer close_shells(move shells)
+    let term = Console { root: root.clone(), shown: true, focused: true }
+    let _ = term.refresh(mut shells, 10, 80)
+    if shells.is_empty() { return false }
+    term.send(if std.os.target() is .Windows { "echo BC-RE^ADY\r" } else { "printf 'BC-%s' READY\r" })
+    for _ in 0..150 {
+        if term.refresh(mut shells, 12, 88) && !term.screens.is_empty() {
+            for i in 0..12 {
+                if term.screens[0].row_text(i).contains("BC-READY") {
+                    term.send("exit\r")
+                    let _ = term.refresh(mut shells, 12, 88)
+                    return true
+                }
+            }
+        }
+        std.time.sleep(std.time.millis(10))
+    }
+    false
+}

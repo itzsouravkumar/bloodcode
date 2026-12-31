@@ -1,0 +1,68 @@
+/// Release measurement only. Preserve the original line-by-line search as a
+/// reference so alternating trials use the same project and warmed caches.
+namespace bloodcode
+
+fn line_search(root: str, query: str) -> Vec<Hit> needs { std.sys.Fs, std.os.Libc } {
+    let hits: Vec<Hit> = []
+    if query.is_empty() { return move hits }
+    let project = Project.scan_fast(root)
+    let budget: u64 = 64 * 1024 * 1024
+    for item in project.entries {
+        if item.folder { continue }
+        if budget == 0 || hits.len() >= 200 { break }
+        let .Some(text) = read_source(item.path, std.num.min(budget, 1024 * 1024)) else { continue }
+        budget -= text.len()
+        let row: u64 = 0
+        let pos: u64 = 0
+        while pos < text.len() {
+            let end = text.find_from("\n", pos) ?? text.len()
+            let line = text[pos..end]
+            let at = line.find(query) ?? line.len()
+            if at < line.len() {
+                let sample = line[0..line.floor_char_boundary(std.num.min(line.len(), 120))].trim()
+                hits.push(Hit { path: item.path.clone(), row, col: cells(line[0..at]), label: "${item.name}  ${row + 1}    $sample" })
+                if hits.len() >= 200 { break }
+            }
+            row += 1
+            pos = end + 1
+        }
+    }
+    move hits
+}
+
+fn search_comparison(source: str) -> u8 needs { std.sys.Fs, std.os.Libc, std.sys.Stdio, std.sys.Clock } {
+    if Project.scan_fast(source).entries.len() < 681 { return 31 }
+    std.sys.Stdio.eprintln("workload,trial,first,original_ns,optimized_ns,hits")
+    for workload in ["miss", "sparse", "common"] {
+        let query = match workload {
+            "miss" => "no-match-bloodcode-benchmark-8497"
+            "sparse" => "read_regular_bounded_nofollow"
+            _ => "pub fn"
+        }
+        // One warmup per algorithm, 20 paired trials, alternate order.
+        for i in 0..21 {
+            let old: Vec<Hit> = []
+            let new_hits: Vec<Hit> = []
+            let prior: u64 = 0
+            let current: u64 = 0
+            for j in 0..2 {
+                let timer = std.time.Timer.start()
+                if (i + j) % 2 == 0 {
+                    old = line_search(source, query)
+                    prior = timer.elapsed_ns()
+                } else {
+                    new_hits = search_project_fast(source, query)
+                    current = timer.elapsed_ns()
+                }
+            }
+            if old.len() != new_hits.len() || (workload == "miss") != old.is_empty() { return 32 }
+            for k in 0..old.len() {
+                if old[k].row != new_hits[k].row || old[k].col != new_hits[k].col ||
+                    old[k].label != new_hits[k].label || old[k].path != new_hits[k].path { return 33 }
+            }
+            let first = if i % 2 == 0 { "original" } else { "optimized" }
+            if i != 0 { std.sys.Stdio.eprintln("$workload,$i,$first,$prior,$current,${old.len()}") }
+        }
+    }
+    0
+}

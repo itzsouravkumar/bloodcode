@@ -1,0 +1,13 @@
+Package {
+    name: "xbench"
+    src: "src"
+    entry: "xbench.main"
+    ffi: Ffi {
+        symbols: [
+            "inotify_init1", "inotify_add_watch", "read", "close", "XOpenDisplay", "XCloseDisplay", "XDefaultRootWindow", "XGetImage",
+            "XDestroyImage", "XGetPixel", "XFlush", "XTestFakeKeyEvent",
+            "XTestFakeMotionEvent", "XTestFakeButtonEvent", "XKeysymToKeycode"
+        ]
+        linux: Link { libs: ["X11", "Xtst"] }
+    }
+}

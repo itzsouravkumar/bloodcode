@@ -1,0 +1,7 @@
+platform,editor,du_kib,file_bytes,files,path
+macos-arm64,Bloodcode,2656,2707124,7,build/Bloodcode.app
+macos-arm64,Zed,196024,200708526,8,/Applications/Zed.app
+macos-arm64,VS Code,962008,975630663,3607,/Applications/Visual Studio Code.app
+linux-arm64,Bloodcode,11568,11818938,7,/tmp/bc-size-linux2/Bloodcode
+linux-arm64,Zed,207872,212779479,15,/opt/zed.app
+linux-arm64,VS Code,914820,926734984,2773,/opt/VSCode-linux-arm64

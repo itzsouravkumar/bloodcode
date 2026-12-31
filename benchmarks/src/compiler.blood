@@ -1,0 +1,86 @@
+namespace comparison
+
+fn counter(text: str, key: str) -> u64 {
+    for line in text.lines() {
+        if line.ends_with(key) {
+            let fields = line.split_whitespace()
+            if !fields.is_empty() { return std.num.parse_u64(fields[0]) ?? 0 }
+        }
+    }
+    0
+}
+
+struct Fixture { name: str, root: str }
+
+fn compile_once(project: Fixture, compiler: str, task: str, trial: u64) -> bool
+    needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } {
+    let cmd = std.sys.command("/usr/bin/time")
+    cmd.args = ["-l", compiler.clone(), "--no-color", "--format=compact", if task == "release" { "build" } else { task.clone() }]
+    if task == "check" && project.name.starts_with("jobs-") {
+        let jobs = project.name[5..project.name.len()]
+        cmd.args = ["-l", "/usr/bin/env", "BLOOD_JOBS=$jobs", compiler.clone(), "--no-color", "--format=compact", "check"]
+        if jobs == "auto" {
+            cmd.args = ["-l", "/usr/bin/env", "-u", "BLOOD_JOBS", compiler.clone(), "--no-color", "--format=compact", "check"]
+        }
+    }
+    if task == "release" { cmd.args.push("--release") }
+    cmd.cwd = project.root.clone()
+    cmd.timeout_ns = 120_000_000_000
+    let timer = std.time.Timer.start()
+    let out = std.sys.run_bytes(cmd, 1024 * 1024) catch { std.sys.IoError { .. } => return false }
+    let elapsed = timer.elapsed_ns()
+    let err = out.stderr.to_str() ?? ""
+    let rss = counter(err, "maximum resident set size")
+    let footprint = counter(err, "peak memory footprint")
+    if !(out.status is .Code { code: 0 }) || out.truncated || out.timed_out || rss == 0 || footprint == 0 {
+        std.sys.Stdio.eprintln(err)
+        return false
+    }
+    std.sys.Stdio.eprintln("${project.name},$task,$trial,$elapsed,$rss,$footprint")
+    true
+}
+
+fn memory_bench() -> u8 needs { std.sys.Clock, std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
+    fails { std.sys.IoError, std.Malformed } {
+    let compiler = std.sys.Fs.resolve(".toolchain/sdk/blood")?
+    let tmp = std.r#test.TempDir.with_prefix("bloodcode-workers")?
+    defer tmp.close_quiet()
+    let source = tmp.join("source")?
+    if copy_sources("src", "$source/src")? == 0 { return 9 }
+    let modes = ["auto", "1", "2", "4"]
+    std.sys.Stdio.eprintln("project,action,trial,elapsed_ns,max_rss_bytes,peak_footprint_bytes")
+    for i in 0..4 {
+        for k in 0..4 {
+            let jobs = modes[(i+k) % 4]
+            let root = tmp.join("trial-$i-$jobs")?
+            if copy_sources("$source/src", "$root/src")? == 0 { return 9 }
+            for file in ["package.blood", "package.lock"] { let _ = std.sys.Fs.copy_file(file, "$root/$file")? }
+            if !compile_once(Fixture { name: "jobs-$jobs", root: move root }, compiler, "check", i+1) { return 10 }
+        }
+    }
+    0
+}
+
+fn compiler_bench() -> u8 needs { std.sys.Clock, std.sys.Process, std.sys.Stdio, std.sys.Fs, std.sys.Env }
+    fails { std.sys.IoError, std.Malformed } {
+    let compiler = std.sys.Fs.resolve(".toolchain/sdk/blood")?
+    let tmp = std.r#test.TempDir.with_prefix("bloodcode-compiler")?
+    defer tmp.close_quiet()
+    let small = tmp.join("hello")?
+    let full = tmp.join("editor")?
+    std.sys.Fs.make_dir_all("$small/src")?
+    std.sys.write_text("$small/package.blood", "Package { name: \"example\", src: \"src\", entry: \"example.main\" }\n")?
+    std.sys.write_text("$small/src/main.blood", "namespace example\nfn value() -> u8 { 0 }\npub fn main() -> u8 { value() }\ntest \"returns zero\" { assert value() == 0 }\n")?
+    if copy_sources("src", "$full/src")? == 0 { return 9 }
+    for file in ["package.blood", "package.lock"] { let _ = std.sys.Fs.copy_file(file, "$full/$file")? }
+    std.sys.Stdio.eprintln("project,action,trial,elapsed_ns,max_rss_bytes,peak_footprint_bytes")
+    for project in [Fixture { name: "hello", root: move small }, Fixture { name: "editor", root: move full }] {
+        for action in ["check", "lint", "build", "test", "release"] {
+            let count = if project.name == "hello" { 5u64 } else if action == "release" { 1u64 } else { 3u64 }
+            for i in 1..=count {
+                if !compile_once(project, compiler, action, i) { return 10 }
+            }
+        }
+    }
+    0
+}

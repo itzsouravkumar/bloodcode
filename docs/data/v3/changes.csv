@@ -1,0 +1,11 @@
+measurement,unit,baseline_n,updated_n,baseline,updated
+Quick Open,µs,200,200,756.21,381.56
+Document miss,µs,400,400,9102.85,8521.65
+Scroll preparation,µs,4000,4000,88.58,17.88
+Typing preparation,µs,4000,4000,88.29,19.79
+Long line edit + undo,µs,2000,2000,21.67,10.08
+Visible insertion,ms,80,80,23.27,18.25
+Insertion p95,ms,80,80,25.68,20.15
+Visible backspace,ms,80,80,23.01,18.29
+Scroll updates,FPS,12,12,40.66,59.31
+Frame gap p95,ms,pooled,pooled,62.65,19.39

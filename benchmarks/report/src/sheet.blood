@@ -1,0 +1,162 @@
+namespace benchreport
+
+priv fn px(tenths: u64) -> str {
+    "${tenths/10}.${tenths%10}"
+}
+
+priv fn svg_style() -> str {
+    "<style>text{font-family:system-ui,-apple-system,sans-serif;fill:#f7f3f2;font-variant-numeric:tabular-nums}.tag{font:500 12px monospace;letter-spacing:.14em;fill:#ff5a6b}.date{font:400 12px monospace;text-anchor:end;fill:#b6a9ae}.name{font-size:32px;font-weight:350;letter-spacing:-.04em;fill:#ffffff}.caption{font:300 13px monospace;fill:#b6a9ae}.metric{font-size:18px;font-weight:500;letter-spacing:-.025em;fill:#ffffff}.sub{font:300 11px monospace;fill:#b6a9ae}.lbl{font:300 11px monospace;text-anchor:middle;fill:#b8a8ae}.lbl-hero{fill:#ff9aa5}.val-in{font:600 12.5px monospace;text-anchor:middle;fill:#ffffff}.val-out{font:600 12.5px monospace;text-anchor:middle;fill:#f2e7ea}.pct{font-size:30px;font-weight:200;letter-spacing:-.05em;fill:#f7ecef}.arr{font-size:18px;font-weight:400;fill:#ff4c60}.vs{font:300 10.5px monospace;fill:#c5b2b8}</style>"
+}
+
+fn sheet(title: str, subtitle: str, foot: str) -> str {
+    sheet_sized(title, subtitle, foot, 948)
+}
+
+fn sheet_two(title: str, subtitle: str, foot: str) -> str {
+    sheet_sized(title, subtitle, foot, 588)
+}
+
+priv fn sheet_sized(title: str, subtitle: str, foot: str, height: u64) -> str {
+    let f1 = height - 48
+    let f2 = height - 24
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='1200' height='$height' viewBox='0 0 1200 $height' role='img'><title>$title</title><desc>$subtitle. $foot</desc>"
+    svg.push(svg_style())
+    svg.push("<rect width='1200' height='$height' fill='#080708'/>")
+    svg.push("<text x='36' y='38' class='tag'>BLOODCODE   /   PERFORMANCE LAB</text>")
+    svg.push("<text x='1164' y='38' class='date'>31 DEC 2026</text>")
+    svg.push("<text x='36' y='80' class='name'>$title</text>")
+    svg.push("<text x='36' y='110' class='caption'>$subtitle</text>")
+    svg.push("<text x='36' y='$f1' class='caption'>$foot</text>")
+    svg.push("<text x='36' y='$f2' class='caption'>Each panel uses a separate linear scale starting at zero. Lower is better unless indicated.</text>")
+    move svg
+}
+
+fn panel(mut svg: str, idx: u64, title: str, sub: str, labels: Vec<str>, vals: Vec<u64>, unit: u64) {
+    panel_box(mut svg, 36 + (idx%3)*376, 140 + (idx/3)*360, 376, 360, title, sub, labels, vals, unit, idx%3 == 2)
+}
+
+fn panel_wide(mut svg: str, idx: u64, title: str, sub: str, labels: Vec<str>, vals: Vec<u64>, unit: u64) {
+    panel_box(mut svg, 36 + idx*564, 140, 564, 360, title, sub, labels, vals, unit, idx == 1)
+}
+
+priv fn panel_box(mut svg: str, x: u64, y: u64, pw: u64, ph: u64, title: str, sub: str, labels: Vec<str>, vals: Vec<u64>, unit: u64, last_col: bool) {
+    let n = vals.len()
+    if n == 0 { return }
+    let higher = title.contains("FPS")
+    let plot_x: u64 = 18
+    let plot_w = pw - 36
+    let plot_bottom: u64 = ph - 40
+    let plot_h: u64 = 224
+    let cap: u64 = 1
+    for v in vals { cap = std.num.max(v, cap) }
+    svg.push("<g transform='translate($x $y)'><rect width='$pw' height='$ph' fill='#0b090b'/>")
+    svg.push("<line x1='0' y1='0' x2='$pw' y2='0' stroke='#433539'/>")
+    svg.push("<line x1='0' y1='$ph' x2='$pw' y2='$ph' stroke='#433539'/>")
+    svg.push("<line x1='0' y1='0' x2='0' y2='$ph' stroke='#433539'/>")
+    if last_col { svg.push("<line x1='$pw' y1='0' x2='$pw' y2='$ph' stroke='#433539'/>") }
+    svg.push("<text x='18' y='34' class='metric'>$title</text>")
+    svg.push("<text x='18' y='56' class='sub'>$sub</text>")
+    let is_editors = n == 3 && labels[0] == "Bloodcode"
+    let is_pair = n == 2 && labels[0] == "Previous" && labels[1] == "Updated"
+    let bases: Vec<str> = if is_editors {
+        ["#e31c35","#781e2c","#3d1c24"]
+    } else if is_pair {
+        ["#5c202c","#e31c35"]
+    } else if n == 4 {
+        ["#e31c35","#9f2336","#66202e","#3d1c24"]
+    } else {
+        ["#781e2c","#e31c35"]
+    }
+    let caps: Vec<str> = if is_editors {
+        ["#e31c35","#b8283e","#6a2a39"]
+    } else if is_pair {
+        ["#8c2f41","#ff4c60"]
+    } else {
+        bases.clone()
+    }
+    // Reference datum and delta badge.
+    let bc_h_t = (vals[0] * plot_h * 10 + cap / 2) / cap
+    let bc_leads = is_editors && ((higher && vals[0] > vals[1] && vals[0] > vals[2]) || (!higher && vals[0] < vals[1] && vals[0] < vals[2]))
+    let bar_w_t = plot_w * 10 / n
+    if bc_leads {
+        let datum_y = plot_bottom * 10 - bc_h_t
+        svg.push("<line x1='$plot_x' y1='${px(datum_y)}' x2='${plot_x + plot_w}' y2='${px(datum_y)}' stroke='#ffd8de' stroke-opacity='0.34' stroke-dasharray='4 4'/>")
+    } else if is_pair && vals[0] != vals[1] {
+        let low_v = std.num.min(vals[0], vals[1])
+        let low_h_t = (low_v * plot_h * 10 + cap / 2) / cap
+        let datum_y = plot_bottom * 10 - low_h_t
+        svg.push("<line x1='$plot_x' y1='${px(datum_y)}' x2='${plot_x + plot_w}' y2='${px(datum_y)}' stroke='#ffd8de' stroke-opacity='0.34' stroke-dasharray='4 4'/>")
+    }
+    for j in 0..n {
+        let bx_t = plot_x * 10 + j * bar_w_t
+        let bw_t = if j + 1 == n { (plot_x + plot_w) * 10 - bx_t } else { bar_w_t }
+        let bh_t = (vals[j] * plot_h * 10 + cap / 2) / cap
+        let by_t = plot_bottom * 10 - bh_t
+        let fill = bases[j % bases.len()]
+        let split_lower = if bc_leads && !higher && j > 0 && vals[j] > vals[0] {
+            true
+        } else if is_pair && !higher && j == 0 && vals[0] > vals[1] {
+            true
+        } else if is_pair && higher && j == 1 && vals[1] > vals[0] {
+            true
+        } else {
+            false
+        }
+        if split_lower {
+            let base_val = if is_pair { std.num.min(vals[0], vals[1]) } else { vals[0] }
+            let base_h_t = (base_val * plot_h * 10 + cap / 2) / cap
+            let base_y_t = plot_bottom * 10 - base_h_t
+            let cap_h_t = bh_t - base_h_t
+            svg.push("<rect x='${px(bx_t)}' y='${px(base_y_t)}' width='${px(bw_t)}' height='${px(base_h_t)}' fill='$fill'/>")
+            svg.push("<rect x='${px(bx_t)}' y='${px(by_t)}' width='${px(bw_t)}' height='${px(cap_h_t)}' fill='${caps[j % caps.len()]}'/>")
+        } else {
+            svg.push("<rect x='${px(bx_t)}' y='${px(by_t)}' width='${px(bw_t)}' height='${px(bh_t)}' fill='$fill'/>")
+        }
+        let cx_t = bx_t + bw_t / 2
+        let formatted = scaled(vals[j], unit, 2)
+        if bh_t >= 380 {
+            svg.push("<text x='${px(cx_t)}' y='${px(by_t + 220)}' class='val-in'>$formatted</text>")
+        } else {
+            svg.push("<text x='${px(cx_t)}' y='${px(by_t - 80)}' class='val-out'>$formatted</text>")
+        }
+        let lbl_cls = if (is_editors && j == 0) || (is_pair && j == 1) { "lbl lbl-hero" } else { "lbl" }
+        let ly = plot_bottom + 22
+        if j == 0 && is_editors {
+            svg.push("<rect x='${px(bx_t)}' y='$plot_bottom' width='${px(bw_t)}' height='38' fill='#260c11'/>")
+        } else if j == 1 && is_pair {
+            svg.push("<rect x='${px(bx_t)}' y='$plot_bottom' width='${px(bw_t)}' height='38' fill='#260c11'/>")
+        }
+        svg.push("<text x='${px(cx_t)}' y='$ly' class='$lbl_cls'>${labels[j]}</text>")
+    }
+    if bc_leads {
+        let runner_idx = if higher {
+            if vals[1] >= vals[2] { 1u64 } else { 2u64 }
+        } else {
+            if vals[1] <= vals[2] { 1u64 } else { 2u64 }
+        }
+        let runner = vals[runner_idx]
+        if runner > 0 {
+            let diff = if higher { ((vals[0] - runner) * 100 + runner / 2) / runner } else { ((runner - vals[0]) * 100 + runner / 2) / runner }
+            let arrow = if higher { "↗" } else { "↘" }
+            let lift: u64 = if bc_h_t < 380 { 480 } else { 260 }
+            let dy_t = plot_bottom * 10 - bc_h_t - lift
+            svg.push("<text x='${plot_x + 4}' y='${px(dy_t)}' class='pct'>$diff%<tspan class='arr' dx='2'>$arrow</tspan></text>")
+            svg.push("<text x='${plot_x + 4}' y='${px(dy_t + 150)}' class='vs'>vs ${labels[runner_idx]}</text>")
+        }
+    } else if is_pair && vals[0] > 0 && vals[0] != vals[1] {
+        let improved = (higher && vals[1] > vals[0]) || (!higher && vals[1] < vals[0])
+        if improved {
+            let diff = if higher { ((vals[1] - vals[0]) * 100 + vals[0] / 2) / vals[0] } else { ((vals[0] - vals[1]) * 100 + vals[0] / 2) / vals[0] }
+            let arrow = if higher { "↗" } else { "↘" }
+            let low_v = std.num.min(vals[0], vals[1])
+            let low_h_t = (low_v * plot_h * 10 + cap / 2) / cap
+            let anchor_x = if vals[0] < vals[1] { plot_x + 4 } else { plot_x + plot_w / 2 + 4 }
+            let lift: u64 = if low_h_t < 380 { 480 } else { 260 }
+            let dy_t = plot_bottom * 10 - low_h_t - lift
+            svg.push("<text x='$anchor_x' y='${px(dy_t)}' class='pct'>$diff%<tspan class='arr' dx='2'>$arrow</tspan></text>")
+            svg.push("<text x='$anchor_x' y='${px(dy_t + 150)}' class='vs'>vs Previous</text>")
+        }
+    }
+    svg.push("<line x1='$plot_x' y1='$plot_bottom' x2='${plot_x + plot_w}' y2='$plot_bottom' stroke='#5a3c44'/>")
+    svg.push("</g>")
+}

@@ -1,0 +1,68 @@
+namespace bloodcode
+
+// Same source, synthetic workspace and number of operations in both revisions.
+// These measurements stop at the CPU frame buffers. No window is opened.
+fn paired_measurements() -> u8 needs { std.sys.Stdio, std.sys.Clock } {
+    let s = State.new("")
+    s.project.root = "/fixture"
+    for i in 0..10000 {
+        let name = "Client$i.ts"
+        s.project.entries.push(Entry { path: "/fixture/modules/Module${i%50}/$name", name: move name, level: 1, folder: false })
+    }
+    s.project.filter()
+    let line = "pub fn calculate(value: u64) -> u64 { value * 17 + 51 }\n"
+    let source = std.text.repeat(line, 200000)
+    s.add(Document.new("/fixture/main.blood",source))
+    let f = ui.engine.FrameBuffers.new()
+    let data: Vec<u64> = []
+    let total: u64 = 0
+    std.sys.Stdio.eprintln("operation,trial,elapsed_ns")
+    for i in 0..60 {
+        let t = std.time.Timer.start()
+        s.mode = .Files
+        s.input = "cLIEnT9999."
+        s.choices_for()
+        let elapsed = t.elapsed_ns()
+        if s.choices.len() != 1 || s.choices[0].label != "modules/Module49/Client9999.ts" { return 11 }
+        if i >= 10 { data.push(elapsed) }
+    }
+    samples("quick_open",mut data)
+    s.mode = .Edit
+    for i in 0..105 {
+        let t = std.time.Timer.start()
+        if s.tabs[0].edit.find_next("missing_symbol") { return 12 }
+        let elapsed = t.elapsed_ns()
+        if i >= 5 { data.push(elapsed) }
+    }
+    samples("document_miss",mut data)
+    for op in ["scroll_cpu","type_cpu"] {
+        for i in 0..1050 {
+            let row = 10000+i
+            s.tabs[0].edit.goto(row,14)
+            s.reveal()
+            let t = std.time.Timer.start()
+            if op == "type_cpu" { s.type_text("x") }
+            draw(mut f, mut s)
+            let elapsed = t.elapsed_ns()
+            if f.runs.is_empty() { return 13 }
+            total += f.text.len()
+            if op == "type_cpu" { s.tabs[0].edit.undo() }
+            if i >= 50 { data.push(elapsed) }
+        }
+        samples(op,mut data)
+    }
+    if total == 0 || s.tabs[0].edit.data.text() != source { return 14 }
+    let long = std.text.repeat("abcdefghij",10000)
+    let e = Editor.load(long)
+    e.place(Point { row: 0, col: 50000 })
+    for i in 0..550 {
+        let t = std.time.Timer.start()
+        e.insert("a")
+        e.undo()
+        let elapsed = t.elapsed_ns()
+        if i >= 50 { data.push(elapsed) }
+    }
+    samples("long_line_edit_undo",mut data)
+    if e.data.text() != long { return 15 }
+    0
+}

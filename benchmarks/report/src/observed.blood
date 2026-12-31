@@ -1,0 +1,206 @@
+namespace benchreport
+
+const DIR: str = "benchmarks/results/v2"
+const V4: str = "benchmarks/results/v4"
+
+struct Observed {
+    x: Vec<u64> = []
+    back: Vec<u64> = []
+    fps_milli: Vec<u64> = []
+    intervals: Vec<u64> = []
+    read: Vec<u64> = []
+    first_read: Vec<u64> = []
+    polls: u64 = 0
+    events: u64 = 0
+}
+
+fn value(s: str) -> u64 { std.num.parse_u64(s) ?? std.u64.MAX }
+
+fn Observed.add_tree(mut out: Observed, name: str, csv: str) -> bool {
+    let rows = csv.trim().split("\n")
+    if rows.len() != 23 || rows[0] != "app,kind,ordinal,elapsed_ns,watch_id,phase" { return false }
+    let watches = Vec.filled(21, false)
+    let count: u64 = 0
+    let picker: u64 = 0
+    let prev: u64 = 0
+    for i in 1..rows.len() {
+        let f = rows[i].split(",")
+        if f.len() != 6 || f[0] != name { return false }
+        let t = value(f[3])
+        if t == 0 || t < prev || t > 12_000_000_000 { return false }
+        prev = t
+        match f[1] {
+            "read" => {
+                let id = value(f[4])
+                count += 1
+                if id < 1 || id > 20 || watches[id] || value(f[2]) != count { return false }
+                let phase = value(f[5])
+                if (picker == 0 && phase > 1) || (picker != 0 && (phase < 2 || phase > 6)) { return false }
+                watches[id] = true
+                if count == 1 { out.first_read.push(t) }
+                if count == 20 { out.read.push(t) }
+            }
+            "picker" => {
+                if picker != 0 || f[2] != "0" || t < 6_000_000_000 { return false }
+                picker = t
+            }
+            "verified" => return i == 22 && count == 20 && picker != 0 && f[2] == "20" && t >= 8_650_000_000
+            _ => return false
+        }
+    }
+    false
+}
+
+fn Observed.add_text(mut out: Observed, name: str, csv: str) -> bool {
+    let rows = csv.trim().split("\n")
+    if rows.len() < 48 || rows[0] != "app,kind,trial,elapsed_ns,changed_pixels,polls" { return false }
+    let runs: u64 = 0
+    let count: u64 = 0
+    let length: u64 = 0
+    let last: u64 = 0
+    for i in 1..rows.len() {
+        let f = rows[i].split(",")
+        if f.len() != 6 || f[0] != name { return false }
+        let trial = value(f[2])
+        let t = value(f[3])
+        let pixels = value(f[4])
+        let polls = value(f[5])
+        if t == 0 || t > 4_000_000_000 || pixels > 3072 || polls > 100000 { return false }
+        if i == 1 {
+            if f[1] != "idle" || t < 800_000_000 || trial != 0 || pixels >= 40 || polls == 0 { return false }
+        } else if i <= 41 {
+            if t > 710_000_000 || trial != i-1 || polls == 0 { return false }
+            if trial%2 == 1 && f[1] == "x" && pixels >= 40 { out.x.push(t) }
+            else if trial%2 == 0 && f[1] == "backspace" && pixels < 40 { out.back.push(t) }
+            else { return false }
+        } else if f[1] == "scroll" {
+            if t < 3_000_000_000 || trial != runs+1 || pixels == 0 || polls == 0 { return false }
+            if runs != 0 {
+                if count < 2 { return false }
+                out.fps_milli.push(count * 1_000_000_000_000 / length)
+            }
+            out.events += pixels
+            out.polls += polls
+            length = t
+            runs += 1
+            count = 0
+            last = 0
+        } else if f[1] == "frame" && runs > 0 && trial == runs && t > last && t <= length && pixels == 0 && polls == 0 {
+            if last != 0 { out.intervals.push(t-last) }
+            last = t
+            count += 1
+        } else { return false }
+    }
+    if count < 2 || runs != 3 { return false }
+    out.fps_milli.push(count * 1_000_000_000_000 / length)
+    true
+}
+
+// Median of the middle pair for even counts. Nearest-rank p95.
+fn stat(series: Vec<u64>, p: u64) -> u64 {
+    let v = series.clone()
+    v.sort()
+    let n = v.len()
+    if p == 50 && n%2 == 0 { return (v[n/2-1] + v[n/2])/2 }
+    v[(n*p+99)/100-1]
+}
+
+// A read following Quick Open is right-censored. We only know that its
+// passive latency exceeds six seconds. A three-launch median is identified
+// exactly when at least two observations occurred before that threshold.
+// Never publish a post-shortcut time as the passive median.
+fn passive_median(times: Vec<u64>) -> Option<u64> {
+    if times.len() != 3 { return .None }
+    let median = stat(times,50)
+    if median >= 6_000_000_000 { return .None }
+    .Some(median)
+}
+
+test "passive medians survive one censored observation only" {
+    assert passive_median([6_243_947_712,100,20]).unwrap_or(0) == 100
+    assert passive_median([6_243_947_712,100,6_010_000_000]).is_none()
+    assert passive_median([100,200]).is_none()
+}
+
+fn observed(updated: bool = false) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    observed_version(updated, false)?
+}
+
+fn observed_v4() -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    observed_version(true, true)?
+}
+
+priv fn observed_version(updated: bool, version4: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let dir = if version4 { V4 } else if updated { PAIRS } else { DIR }
+    let log = if version4 || updated { "$dir/linux/status.txt" } else { "$dir/linux/initial/status.txt" }
+    let status = std.sys.Fs.read_text(log)?
+    if status.trim().split("\n").len() != 18 { return 7 }
+    let table = "editor,insert_p50_ms,insert_p95_ms,backspace_p50_ms,backspace_p95_ms,fps_p50,frame_gap_p95_ms,first_read_ms,all_read_ms,wheel_events,scroll_polls,frame_gaps\n"
+    let labels: Vec<str> = ["Bloodcode", "Zed", "VS Code"]
+    let columns: Vec<Vec<u64>> = [[],[],[],[],[],[]]
+    for app in ["Bloodcode", "Zed", "VSCode"] {
+        let data = Observed {}
+        for round in 1..=3 {
+            // In v2, whole affected categories were repeated, including the first
+            // successful VS Code directory trial. Preserve the original files.
+            let tree = if version4 || updated { "$app-tree-$round" } else if app == "VSCode" { "VSCode-fixed-$round" } else { "initial/$app-tree-$round" }
+            let text = if version4 || updated { "$app-text-$round" } else if app == "Zed" { "Zed-fixed-$round" } else { "initial/$app-text-$round" }
+            if (version4 || updated || app != "VSCode") && !status.contains("$round $app tree 0\n") { return 8 }
+            if (version4 || updated || app != "Zed") && !status.contains("$round $app text 0\n") { return 8 }
+            if !data.add_tree(app, std.sys.Fs.read_text("$dir/linux/$tree.csv")?) { return 9 }
+            if !data.add_text(app, std.sys.Fs.read_text("$dir/linux/$text.csv")?) { return 10 }
+        }
+        columns[0].push(stat(data.x,50))
+        columns[1].push(stat(data.x,95))
+        columns[2].push(stat(data.fps_milli,50))
+        columns[3].push(stat(data.intervals,95))
+        columns[4].push(stat(data.back,50))
+        let .Some(all) = passive_median(data.read) else { return 14 }
+        let .Some(first) = passive_median(data.first_read) else { return 14 }
+        columns[5].push(all)
+        table.push("$app")
+        for series in [data.x, data.back] {
+            for pct in [50u64,95] { table.push(",${scaled(stat(series,pct),1000000,2)}") }
+        }
+        table.push(",${scaled(stat(data.fps_milli,50),1000,2)},${scaled(stat(data.intervals,95),1000000,2)}")
+        table.push(",${scaled(first,1000000,2)},${scaled(all,1000000,2)}")
+        table.push(",${data.events},${data.polls},${data.intervals.len()}\n")
+    }
+    let svg = if updated && !version4 {
+        let out = sheet_two("Typing and scrolling tail latency", "Linux ARM64   /   Xvfb software rendering   /   3 launches per editor for each task", "Key events to changed text pixels. Virtual display only.")
+        panel_wide(mut out, 0, "Insert   ·   p95 ms", "Slow end of 60 character insertions per editor", labels, columns[1], 1000000)
+        panel_wide(mut out, 1, "Gap between frames   ·   p95 ms", "Intervals within the three-second runs", labels, columns[3], 1000000)
+        move out
+    } else {
+        let out = sheet("Typing, scrolling and file discovery", "Linux ARM64   /   Xvfb software rendering   /   3 launches per editor for each task", "Key events to changed text pixels. Files measured from launch through all 20 directory reads. Virtual display only.")
+        let titles = ["Insert   ·   median ms", "Insert   ·   p95 ms", "Scrolling   ·   observed FPS", "Gap between frames   ·   p95 ms", "Backspace   ·   median ms", "File discovery   ·   median ms"]
+        let notes = ["60 character insertions per editor", "Slow end of the same insertion sample", "Median of nine runs   /   Higher is better", "Intervals within the three-second runs", "60 deletions per editor", "1,000 files   /   Quick Open verified separately"]
+        for i in 0..6 { panel(mut out, i, titles[i], notes[i], labels, columns[i], if i == 2 { 1000 } else { 1000000 }) }
+        move out
+    }
+    svg.push("</svg>")
+    std.sys.write_text("$dir/interaction.csv", table)?
+    std.sys.write_text("$dir/interaction.svg", svg)?
+    std.sys.Stdio.eprintln(table)
+    0
+}
+
+test "verification requires each distinct directory and a saved target" {
+    let csv = "app,kind,ordinal,elapsed_ns,watch_id,phase\n"
+    for n in 1..=20 { csv.push("Zed,read,$n,100000000,$n,0\n") }
+    csv.push("Zed,picker,0,6000000000,0,0\nZed,verified,20,8660000000,0,0\n")
+    let ok = Observed {}
+    assert ok.add_tree("Zed",csv)
+    let bad = Observed {}
+    assert !bad.add_tree("Zed",csv.replace(",19,0",",18,0"))
+    assert !bad.add_tree("Zed",csv.replace("verified","unverified"))
+    assert !bad.add_tree("Zed",csv.replace("8660000000","1000000000"))
+}
+
+test "reject failed or incomplete input observations" {
+    let o = Observed {}
+    assert !o.add_text("Zed","Zed,failed-x,1,0,0,0")
+    assert !o.add_tree("VSCode","VSCode,unverified,20,10,0,0")
+    assert stat([10,11,50,500],50) == 30
+    assert stat([20,11,50,500],95) == 500
+}

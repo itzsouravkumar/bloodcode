@@ -1,0 +1,5 @@
+artifact,platform,bytes,path
+Bloodcode-macos-arm64.dmg,macos-arm64,1808480,docs/downloads/Bloodcode-macos-arm64.dmg
+Bloodcode-linux-arm64.tar.gz,linux-arm64,4518324,docs/downloads/Bloodcode-linux-arm64.tar.gz
+zed.tar.gz,linux-arm64,93221672,build/matched/zed.tar.gz
+vscode.tar.gz,linux-arm64,339801465,build/matched/vscode.tar.gz

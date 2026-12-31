@@ -1,0 +1,36 @@
+namespace website
+
+fn screens() -> str {
+    r##"<div class="scene">
+<h3>Quick Open</h3><p>Jump between files by typing part of a path.</p>
+<div class="mini projectshot">
+<div class="mhead">@folder-open@ atlas <span>@git-branch@ main</span></div>
+<div class="mrow"><div>@chevron-down@ src<br> &nbsp; @file-code-2@ server.py<br> &nbsp; @file-code-2@ routes.ts<br> &nbsp; @file-code-2@ lib.rs<br> &nbsp; @file-code-2@ app.sql</div>
+<pre><b>from</b> pathlib <b>import</b> Path
+
+<b>def</b> read(path):
+    data = Path(path)
+    <b>return</b> data.read_text()</pre></div>
+<div class="mpicker"><div>@search@ &nbsp; <b class="type">routes</b>▏</div><div>@file-code-2@ &nbsp; src/<b>routes.ts</b></div></div>
+</div></div>
+<div class="scene">
+<h3>Git diff</h3><p>Review changes without leaving the editor.</p>
+<div class="mini gitshot"><div class="mhead">@git-branch@ Git diff <span>src/routes.ts</span></div>
+<pre>  <b>export async function</b> load() {
+<del>−   const retries = 0</del><ins>+   const retries = 3</ins>    return fetchData(retries)
+  }</pre></div></div>
+<div class="scene">
+<h3>Terminal</h3><p>Run tests with your own toolchain.</p>
+<div class="mini termshot"><div class="mhead">@terminal@ Terminal <span>atlas</span></div>
+<pre><b>~/atlas</b> &nbsp; main
+$ <span class="type">python3 -m unittest</span>
+<span class="output">...
+Ran 3 tests
+
+<b>OK</b>
+$ ▏</span></pre></div></div>
+<div class="scene">
+<h3>Settings</h3><p>Choose your theme, accent and type size.</p>
+<div class="mini prefshot"><div class="mhead">@settings-2@ Preferences</div><div>Theme <span>Blood</span></div><div>Accent <span class="swatches"></span></div><div>Font size <span>14 px</span></div><div>Line numbers <span>On</span></div></div>
+</div>"##
+}

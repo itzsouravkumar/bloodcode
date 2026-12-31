@@ -1,0 +1,113 @@
+namespace bloodcode
+
+fn git_executable() -> str { if std.os.target() is .Windows { "git.exe" } else { "/usr/bin/git" } }
+
+fn mono_font() -> str {
+    match std.os.target() {
+        .Windows => "Consolas"
+        .Linux => "DejaVu Sans Mono"
+        _ => "Menlo"
+    }
+}
+
+fn compiler_path() -> str needs { std.sys.Fs, std.sys.Env } {
+    if std.sys.Env.var("BLOODCODE_COMPILER") is .Some(path) { return path.clone() }
+    if std.os.argv0_bytes() is .Some(raw) {
+        let exe = std.sys.Fs.resolve(raw.to_str() ?? "") ?? ""
+        let base = std.path.parent(exe) ?? ""
+        for rel in ["../.toolchain/sdk/blood", "../.toolchain/sdk/blood.exe", "../../../../.toolchain/sdk/blood"] {
+            let path = std.path.normalize(std.path.join(base, rel))
+            if std.sys.Fs.exists(path) ?? false { return path.clone() }
+        }
+    }
+    if std.os.target() is .Windows { "blood.exe" } else { "blood" }
+}
+
+fn project_for_file(path: str) -> str needs { std.sys.Fs } {
+    let base = std.path.parent(path) ?? ""
+    let dir = base.clone()
+    for _ in 0..12 {
+        if dir == "/" || dir.is_empty() { break }
+        for manifest in ["package.blood", "workspace.blood", "Cargo.toml", "go.mod", "package.json", "pyproject.toml", "compile_commands.json", "pom.xml", "build.gradle", "CMakeLists.txt", "Gemfile", "composer.json", "pubspec.yaml", ".git"] {
+            if std.sys.Fs.exists(std.path.join(dir, manifest)) ?? false { return dir.clone() }
+        }
+        dir = std.path.parent(dir) ?? ""
+    }
+    base.clone()
+}
+
+fn prepare(mut s: State, target: str) needs { std.sys.Fs } {
+    if target.is_empty() { return }
+    let path = std.sys.Fs.resolve(target) ?? ""
+    if (try std.sys.Fs.stat(path)) is .Ok(meta) {
+        if meta.kind is .Dir { s.scan(path, true) }
+        else {
+            s.scan(project_for_file(path), false)
+            s.jump(Hit { path: path.clone() })
+        }
+    } else { s.note = "Path unavailable" }
+}
+
+fn present(mut w: ui.Window, mut s: State, offscreen: bool) needs { ui.WindowHost } {
+    draw(mut w.core.fb, mut s)
+    if offscreen { let _ = w.flush_offscreen("", .Paint, false) }
+    else { let _ = w.flush("", .Paint, false) }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, pty.PtySys, ui.WindowHost, ui.desktop.DesktopSys, std.tasks.Tasks = std.tasks.PoolTasks } {
+        provide { ui.desktop.Host.Live } {
+            let timer = std.time.Timer.start()
+            let args = std.os.args()
+            if args.len() > 0 && args[0] == "--bench" { return benchmarks(if args.len() > 1 { args[1].clone() } else { "." }) }
+            let verify = args.len() > 0 && args[0] == "--smoke"
+            let shot = args.len() >= 2 && args[0] == "--snapshot"
+            let probe = args.len() > 0 && args[0] == "--startup"
+            // Start the workspace worker before window and font initialization so
+            // directory reads overlap GPU and font setup on launch.
+            let jobs = std.sync.Channel.new<Job>(8)
+            let replies = std.sync.Channel.new<Reply>(8)
+            let env_ch = std.sync.Channel.new<Option<Vec<str>>>(1)
+            let id = std.perf.thread_id()
+            let code = scope {
+                let task = fork { worker(jobs, replies, env_ch, id) }
+                let result = {
+                    let s = State.new(compiler_path())
+                    if probe { s.started = .Some(timer) }
+                    let path = if probe || shot { "." } else if verify || args.is_empty() { "" } else { args[0].clone() }
+                    prepare(mut s, path)
+                    // Dispatch the initial workspace scan before GPU/window
+                    // setup so directory reads overlap startup.
+                    while s.outstanding < 8 && !s.pending.is_empty() {
+                        let .Some(work) = s.pending.pop_front() else { break }
+                        if (jobs.try_send(move work)) is .Ok(_) { s.outstanding += 1 }
+                    }
+                    let w = ui.Window.open(s.width, s.height, "Bloodcode", .Dark,
+                        .Standard { start_hidden: shot || verify, tabbed: true, min_w_pt: 760.0, min_h_pt: 480.0 })
+                    if !w.is_open() { 2 } else {
+                        defer { w.close() }
+                        if verify { smoke(w, s.compiler) ?? 9 }
+                        else {
+                            if !shot && !probe { s.load_prefs() }
+                            apply_font(mut w, mut s)
+                            if s.light { let _ = w.set_theme(.Light) }
+                            // Compiler environment is enumerated after the first
+                            // window and workspace scan are already in flight.
+                            let _ = env_ch.send(check_env())
+                            run_window(mut w, mut s, jobs, replies, if shot { args[1].clone() } else { "" })
+                        }
+                    }
+                }
+                env_ch.close()
+                jobs.close()
+                replies.close()
+                std.tasks.Task.join_ok(move task)
+                result
+            }
+            env_ch.release()
+            jobs.release()
+            replies.release()
+            code
+        }
+    }
+}

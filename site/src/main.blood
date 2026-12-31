@@ -1,0 +1,178 @@
+namespace website
+
+fn mark() -> str {
+    r##"<svg viewBox="0 0 32 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#ff233e" d="M16 0 31 20H1ZM1 22H31L28 27H4ZM6 29H26L21 33H11Z"/></svg>"##
+}
+
+fn example(path: str, count: u64) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let lines = std.sys.Fs.read_text(path)?.split("\n")
+    let html = ""
+    for i in 0..std.num.min(count,lines.len()) {
+        let text = lines[i].replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
+        for word in ["namespace ", "fn ", "if ", "else ", "struct ", "let ", "match ", "needs ", "def ", "from ", "import ", "async ", "await ", "return ", "for ", "const ", "export ", "type "] {
+            text = text.replace(word,"<b>$word</b>")
+        }
+        text = text.replace("str ","<em>str</em> ")
+        html.push("<code>$text</code>")
+    }
+    move html
+}
+
+fn pct_str(bp: u64) -> str {
+    "${bp/100}.${bp/10%10}${bp%10}"
+}
+
+fn plot(heading: str, desc: str, labels: Vec<str>, vals: Vec<str>, unit: str) -> Option<str> {
+    let high: f64 = 0.0
+    let nums: Vec<f64> = []
+    if labels.len() != vals.len() || vals.len() < 2 || vals.len() > 3 { return .None }
+    for v in vals {
+        let n = std.num.parse_f64(v) ?? 0.0
+        if !(n > 0.0 && n < 100000.0) { return .None }
+        high = std.num.max(high,n)
+        nums.push(n)
+    }
+    let higher = unit == "FPS"
+    let direction = if higher { "↑ Higher" } else { "↓ Lower" }
+    let html = "<div class='chart'><div class='col-head'><div class='metric'><h3>$heading</h3><small>$unit · $direction</small></div><p>$desc</p></div><div class='col-plot'>"
+    let bc_bp = (nums[0] * 10000.0 / high + 0.5).to_u64()
+    if nums.len() == 3 && leads(vals,higher) {
+        let runner_idx = if higher {
+            if nums[1] >= nums[2] { 1u64 } else { 2u64 }
+        } else {
+            if nums[1] <= nums[2] { 1u64 } else { 2u64 }
+        }
+        let runner = nums[runner_idx]
+        let diff_pct = if higher {
+            ((nums[0] - runner) * 100.0 / runner + 0.5).to_u64()
+        } else {
+            ((runner - nums[0]) * 100.0 / runner + 0.5).to_u64()
+        }
+        let arrow = if higher { "↗" } else { "↘" }
+        let lift = if bc_bp < 1800 { " lift" } else { "" }
+        html.push("<span class='datum' style='bottom:${pct_str(bc_bp)}%' aria-hidden='true'></span>")
+        html.push("<div class='delta$lift' style='bottom:${pct_str(bc_bp)}%'><span class='pct'>${diff_pct}%<i>$arrow</i></span><small>vs ${labels[runner_idx]}</small></div>")
+    }
+    let bases = ["#e31c35","#781e2c","#3d1c24"]
+    let caps = ["#e31c35","#b8283e","#6a2a39"]
+    let html_labels = "<div class='col-labels'>"
+    for i in 0..labels.len() {
+        let h_bp = (nums[i] * 10000.0 / high + 0.5).to_u64()
+        let height = pct_str(h_bp)
+        let bg = if i > 0 && !higher && nums[i] > nums[0] {
+            let cut = pct_str((nums[0] * 10000.0 / nums[i] + 0.5).to_u64())
+            "linear-gradient(to top,${bases[i]} 0%,${bases[i]} $cut%,${caps[i]} $cut%,${caps[i]} 100%)"
+        } else {
+            bases[i]
+        }
+        let val_cls = if h_bp < 1800 { "vval above" } else { "vval inside" }
+        let fill_cls = if i == 0 { "vfill hero-fill" } else { "vfill" }
+        html.push("<div class='col-bar'><i class='$fill_cls' style='height:$height%;background:$bg'></i><span class='$val_cls' style='bottom:$height%'>${vals[i]}</span></div>")
+        html_labels.push("<span class='lbl-$i'>${labels[i]}</span>")
+    }
+    html_labels.push("</div>")
+    html.push("</div>$html_labels</div>")
+    .Some(move html)
+}
+
+fn leads(vals: Vec<str>, higher: bool = false) -> bool {
+    if vals.len() != 3 { return false }
+    let first = std.num.parse_f64(vals[0]) ?? 0.0
+    let a = std.num.parse_f64(vals[1]) ?? 0.0
+    let b = std.num.parse_f64(vals[2]) ?? 0.0
+    if first <= 0.0 || a <= 0.0 || b <= 0.0 { return false }
+    if higher { first > a && first > b } else { first < a && first < b }
+}
+
+test "highlights require a strict lead over both editors" {
+    assert leads(["1","2","3"])
+    assert leads(["3","1","2"],true)
+    assert !leads(["3","3","1"],true)
+    assert !leads(["1","1","2"])
+    assert !leads(["2","3","1"])
+    assert !leads(["1","bad","3"])
+}
+
+fn graphs() -> Option<str> needs { std.sys.Fs } {
+    let dir = "benchmarks/results/v3"
+    let launch = (std.sys.Fs.read_text("$dir/launch.csv") ?? "").trim().split("\n")
+    if launch.len() != 19 || launch[0] != "metric,editor,n,median,min,max" { return .None }
+    let labels: Vec<str> = ["Bloodcode","Zed","VS Code"]
+    let ui = (std.sys.Fs.read_text("$dir/interaction.csv") ?? "").trim().split("\n")
+    if ui.len() != 4 || ui[0] != "editor,insert_p50_ms,insert_p95_ms,backspace_p50_ms,backspace_p95_ms,fps_p50,frame_gap_p95_ms,first_read_ms,all_read_ms,wheel_events,scroll_polls,frame_gaps" { return .None }
+    let names = ["Returning launch","Memory footprint","First launch","CPU time","Resident memory","Idle wakeups","Typing latency","Typing latency · p95","Backspace","Backspace · p95","Scrolling","Frame gap · p95","First directory read","File discovery"]
+    let captions = ["Time to the first window on return","Process footprint after eight seconds","One initial launch per editor","Total CPU time over eight seconds","Includes shared pages","Process tree over eight seconds","Median time to visible change","95th percentile across 60 insertions","Median time to visible change","95th percentile across 60 deletions","Median of nine runs","95th percentile between visible updates","From launch to first read","Time to read 20 directories"]
+    let units = ["ms","MiB","ms","s","MiB","events","ms","ms","ms","ms","FPS","ms","ms","ms"]
+    let indexes = [4u64,7,1,10,13,16]
+    let prefixes = ["Returning launch","Footprint","First profile","CPU","Resident set","Idle wakeups"]
+    let wins: Vec<str> = []
+    for i in 0..names.len() {
+        let vals: Vec<str> = []
+        for k in 0..3 {
+            if i < 6 {
+                let row = launch[indexes[i]+k].split(",")
+                if row.len() != 6 || row[1] != labels[k] || row[2] != (if i == 2 { "1" } else { "3" }) || !row[0].starts_with(prefixes[i]) { return .None }
+                vals.push(row[3].clone())
+            } else {
+                let row = ui[k+1].split(",")
+                if row.len() != 12 || row[0] != labels[k].replace(" ","") { return .None }
+                vals.push(row[i-5].clone())
+            }
+        }
+        let card = plot(names[i],captions[i],labels,vals,units[i])?
+        if leads(vals,units[i] == "FPS") { wins.push(move card) }
+    }
+    let plots = "<div class='bench-bar'><div class='legend' aria-label='Editors'><span><i class='sw0'></i>Bloodcode</span><span><i class='sw1'></i>Zed</span><span><i class='sw2'></i>VS Code</span><span class='leg-cap'><i class='swcap'></i>Above Bloodcode</span></div></div><div class='plotsgrid'>"
+    for card in wins {
+        plots.push(card)
+    }
+    plots.push("</div>")
+    .Some(move plots)
+}
+
+fn artifact_mib(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let meta = std.sys.Fs.stat(path)?
+    let tenths = (meta.len * 10 + 524288) / 1048576
+    "${tenths/10}.${tenths%10}"
+}
+
+fn generate() -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let chart = {
+        let .Some(bars) = graphs() else { std.sys.Stdio.eprintln("Incomplete benchmark inputs"); return 2 }
+        move bars
+    }
+    let html = layout().replace("@FEATURES@",showcase()).replace("@SCREENS@",screens())
+        .replace("@DMG@",artifact_mib("docs/downloads/Bloodcode-macos-arm64.dmg")?)
+        .replace("@TARGZ@",artifact_mib("docs/downloads/Bloodcode-linux-arm64.tar.gz")?)
+        .replace("@STYLE@",style()).replace("@REPO@",REPO)
+        .replace("@MARK@",mark()).replace("@WORD@",glyphs()).replace("@HANDS@",hand()).replace("@STACK@",plates())
+        .replace("@SAMPLE1@",example("src/main.blood",35)?).replace("@SAMPLE2@",example("src/workspace/index.blood",35)?)
+        .replace("@SAMPLE3@",example("site/assets/python.txt",35)?).replace("@SAMPLE4@",example("site/assets/typescript.txt",35)?)
+        .replace("@CHARTS@",chart)
+    for icon in ["terminal","git-branch","arrow-down","arrow-up-right","search","chevron-down","folder-open","file-code-2","panel-left",
+                 "check","play","settings-2","x","code-xml","chart-no-axes-column","keyboard","layers","cpu","plus"] {
+        let svg = std.sys.Fs.read_text("site/assets/$icon.svg")?
+        html = html.replace("@$icon@",svg)
+    }
+    if html.count("<div class='chart'") != chart.count("<div class='chart'") || html.count("class=\"mini ") != 4 {
+        std.sys.Stdio.eprintln("Missing chart or editor screen")
+        return 3
+    }
+    std.sys.write_text("docs/assets/mark.svg", mark())?
+    guides()?
+    std.sys.write_text("docs/index.html", clean_urls(html))?
+    0
+}
+
+pub fn main() -> u8 { provide { std.sys.Host } { generate() ?? 1 } }
+
+test "plots require valid samples and use proportional lengths" {
+    assert plot("x","y",["a"],["0"],"ms").is_none()
+    assert plot("x","y",["Bloodcode","Zed"],["1","0"],"ms").is_none()
+    assert plot("x","y",["Bloodcode","Zed"],["1","bad"],"ms").is_none()
+    let faster = plot("Scrolling","test",["Bloodcode","Zed","VS Code"],["30","20","40"],"FPS").unwrap_or("")
+    assert faster.contains("↑ Higher") && faster.contains("VS Code")
+    assert plot("x","y",["a","b"],["1","4"],"ms").unwrap_or("").contains("height:25.00%")
+    let lead = plot("Footprint","test",["Bloodcode","Zed","VS Code"],["100","200","400"],"MiB").unwrap_or("")
+    assert lead.contains("50%<i>↘</i>") && lead.contains("vs Zed")
+}

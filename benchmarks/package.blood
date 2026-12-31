@@ -1,0 +1,13 @@
+Package {
+    name: "comparison"
+    src: "src"
+    entry: "comparison.main"
+    ffi: Ffi {
+        symbols: [
+            "CGWindowListCopyWindowInfo", "CFArrayGetCount", "CFArrayGetValueAtIndex",
+            "CFStringCreateWithBytes", "CFDictionaryGetValue", "CFNumberGetValue", "CFRelease",
+            "proc_pid_rusage", "mach_timebase_info"
+        ]
+        macos: Link { frameworks: ["CoreGraphics", "CoreFoundation"] }
+    }
+}

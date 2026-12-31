@@ -1,0 +1,119 @@
+namespace bloodcode
+
+// A negative answer can skip a read. A positive answer must always go
+// through the normal UTF-8 search. Never retain file contents in the index.
+struct Filter {
+    path: str
+    stamp: Option<std.sys.Stat> = .None
+    words: Vec<u64> = []
+}
+
+struct SearchIndex {
+    files: Vec<Filter> = []
+    cursor: u64 = 0
+    bytes: u64 = 0
+    payload: u64 = 0
+}
+
+fn SearchIndex.start(project: Project) -> SearchIndex {
+    let index = SearchIndex {}
+    for item in project.entries {
+        if !item.folder { index.files.push(Filter { path: item.path.clone() }) }
+    }
+    move index
+}
+
+@inline fn gram(text: str, i: u64) -> u64 {
+    let a = text.byte(i).to_u64() * 257 + text.byte(i+1).to_u64()
+    let b = text.byte(i+2).to_u64() * 257 + text.byte(i+3).to_u64()
+    let h = ((a * 66049 + b) * 257 + text.byte(i+4).to_u64()) * 65537
+    h ^ (h >> 17) ^ (h >> 31)
+}
+
+fn fingerprint(text: str) -> Vec<u64> {
+    let count: u64 = 8
+    while count < 1024 && count * 256 < text.len() { count *= 2 }
+    let bits = Vec.filled(count, 0u64)
+    if text.len() >= 5 {
+        for i in 0..((text.len()-1)/4) {
+            let h = gram(text, i*4)
+            let j = (h >> 6) & (count - 1)
+            bits[j] = bits[j] | (1u64 << (h & 63))
+        }
+    }
+    move bits
+}
+
+// Yield to user requests between files. Cap both input and filter storage.
+fn SearchIndex.step(mut index: SearchIndex) -> bool needs { std.sys.Fs } {
+    if index.cursor >= index.files.len() || index.bytes >= 64*1024*1024 || index.payload + 8192 > 2*1024*1024 { return false }
+    let i = index.cursor
+    index.cursor += 1
+    let path = index.files[i].path.clone()
+    let stamp = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => return true }
+    if !(stamp.kind is .File) || stamp.len > 1024*1024 || stamp.len > 64*1024*1024 - index.bytes { return true }
+    index.bytes += stamp.len
+    let .Some(text) = read_source(path, stamp.len) else { return true }
+    let after = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => return true }
+    if after != stamp { return true }
+    let bits = fingerprint(text)
+    index.payload += bits.len()*8
+    index.files[i].words = move bits
+    index.files[i].stamp = .Some(stamp)
+    true
+}
+
+fn Filter.reject(filter: Filter, query: str) -> bool {
+    if filter.words.is_empty() || query.len() < 8 { return false }
+    // One in four file offsets is sampled. A real match must satisfy
+    // every gram in at least one of the four possible alignments.
+    let possible: u64 = 15
+    for i in 0..std.num.min(query.len()-4, 64) {
+        let h = gram(query, i)
+        if (filter.words[(h >> 6) & (filter.words.len()-1)] & (1u64 << (h & 63))) == 0 {
+            possible = possible & (15 ^ (1u64 << (i & 3)))
+            if possible == 0 { return true }
+        }
+    }
+    false
+}
+
+fn SearchIndex.skip(index: SearchIndex, i: u64, path: str, query: str, limit: u64) -> u64 needs { std.sys.Fs } {
+    if i >= index.cursor || index.files[i].path != path { return 0 }
+    let .Some(stamp) = index.files[i].stamp else { return 0 }
+    if stamp.len > limit || !index.files[i].reject(query) { return 0 }
+    let current = std.sys.Fs.lstat(path) catch { std.sys.IoError { .. } => return 0 }
+    if current == stamp { stamp.len } else { 0 }
+}
+
+test "sampled fingerprints accept every alignment including the last byte" {
+    let text = "αβ🙂 abcdefghijk abcZZZZ0123456789"
+    let f = Filter { path: "", words: fingerprint(text) }
+    for i in 8..(text.len()-7) {
+        for end in (i+8)..=text.len() { assert !f.reject(text[i..end]) }
+    }
+    assert f.reject("completely absent")
+}
+
+test "partial and complete indexes preserve hits across edits, Unicode and new files" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/src")?
+        std.sys.write_text("/src/a", "αβ🙂needle-01\n")?
+        std.sys.write_text("/src/b", "abc\nhello world\n")?
+        let index = SearchIndex.start(Project.scan("/src"))
+        for _ in 0..3 {
+            for q in ["a", "αβ🙂", "needle-01", "β🙂nee", "not here", "hello world"] {
+                let plain = search_tree("/src", q, SearchIndex {}, Project.scan("/src"))
+                let cached = search_tree("/src", q, index, Project.scan("/src"))
+                assert cached.len() == plain.len()
+                for i in 0..plain.len() { assert cached[i].label == plain[i].label && cached[i].col == plain[i].col }
+            }
+            let _ = index.step()
+        }
+        assert index.payload > 0
+        std.sys.write_text("/src/a", "changed content")?
+        std.sys.write_text("/src/c", "changed content")?
+        assert search_tree("/src", "changed", index, Project.scan("/src")).len() == 2
+        assert search_tree("/src", "needle-01", index, Project.scan("/src")).is_empty()
+    }
+}

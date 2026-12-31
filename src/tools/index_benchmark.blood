@@ -1,0 +1,49 @@
+namespace bloodcode
+
+// Every trial starts with a new in-memory index. Keep the filesystem warm
+// after the first pass, and invert the order of the paired searches.
+fn index_benchmark(source: str) -> u8 needs { std.sys.Fs, std.os.Libc, std.sys.Clock, std.sys.Stdio } {
+    std.sys.Stdio.eprintln("trial,case,files,bytes,payload_bytes,scan_ns,filter_ns,plain_ns,indexed_ns,hits,immediate_miss_ns")
+    for trial in 1..=16 {
+        let fresh = std.time.Timer.start()
+        if !search_project_fast(source, "no-match-bloodcode-benchmark-8497").is_empty() { return 30 }
+        let immediate = fresh.elapsed_ns()
+        let start = std.time.Timer.start()
+        let project = Project.scan_fast(source)
+        let index = SearchIndex.start(project)
+        let listing = start.elapsed_ns()
+        if project.truncated || project.unreadable != 0 || index.files.len() < 681 { return 31 }
+        let t = std.time.Timer.start()
+        while index.step() {}
+        let build = t.elapsed_ns()
+        for name in ["miss", "sparse", "common", "short"] {
+            let query = match name {
+                "miss" => "no-match-bloodcode-benchmark-8497"
+                "sparse" => "read_regular_bounded_nofollow"
+                "common" => "pub fn"
+                _ => "str"
+            }
+            let plain: Vec<Hit> = []
+            let indexed: Vec<Hit> = []
+            let a: u64 = 0
+            let b: u64 = 0
+            for j in 0..2 {
+                let tick = std.time.Timer.start()
+                if (trial+j)%2 == 0 {
+                    plain = search_project_fast(source, query)
+                    a = tick.elapsed_ns()
+                } else {
+                    indexed = search_indexed_fast(source, query, index)
+                    b = tick.elapsed_ns()
+                }
+            }
+            if plain.len() != indexed.len() || (name == "miss") != plain.is_empty() { return 32 }
+            for k in 0..plain.len() {
+                if plain[k].row != indexed[k].row || plain[k].col != indexed[k].col ||
+                    plain[k].path != indexed[k].path || plain[k].label != indexed[k].label { return 33 }
+            }
+            std.sys.Stdio.eprintln("$trial,$name,${index.files.len()},${index.bytes},${index.payload},$listing,$build,$a,$b,${plain.len()},$immediate")
+        }
+    }
+    0
+}

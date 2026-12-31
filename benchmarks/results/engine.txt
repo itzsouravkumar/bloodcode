@@ -1,0 +1,9 @@
+project_entries=54  scan_ns=640500  first_file_ns=129291  project_search_ns=2889917  hits=163
+bytes=11200000  lines=200001  parse_ns=8061333  rss_bytes=35143680
+full document search (miss)  n=15  p50_ns=7416750  p95_ns=7801667
+middle insert + undo  n=3000  p50_ns=208  p95_ns=209
+middle newline + undo  n=300  p50_ns=250  p95_ns=292
+alternating distant newline + undo  n=100  p50_ns=458625  p95_ns=576375
+source viewport CPU encode  n=500  p50_ns=41709  p95_ns=64458
+source input through CPU encode  n=500  p50_ns=26375  p95_ns=27709
+11.2 MB input through CPU encode  n=500  p50_ns=94292  p95_ns=101791

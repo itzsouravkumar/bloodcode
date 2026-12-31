@@ -1,0 +1,25 @@
+from pathlib import Path
+from collections import Counter
+
+
+def languages(root: Path) -> Counter[str]:
+    counts = Counter()
+
+    for path in root.rglob("*"):
+        if path.is_file() and path.suffix:
+            counts[path.suffix.lower()] += 1
+
+    return counts
+
+
+def report(root: Path) -> None:
+    files = languages(root)
+    total = sum(files.values())
+
+    for name, count in files.most_common():
+        share = count / total
+        print(f"{name:12} {share:6.1%}")
+
+
+if __name__ == "__main__":
+    report(Path.cwd())

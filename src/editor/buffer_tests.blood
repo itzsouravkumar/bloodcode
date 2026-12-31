@@ -1,0 +1,62 @@
+namespace bloodcode
+
+test "empty and CRLF documents round trip with final newline" {
+    for text in ["", "\n", "\n\n", "a\r\nβ\r\n", "a\r\nβ\n"] {
+        let e = Editor.load(text)
+        assert e.data.rows() > 0
+        assert e.data.text() == text
+    }
+}
+
+test "reverse selection and undo across the line gap" {
+    let e = Editor.load("first\nsecond\nthird\nfourth")
+    e.place(Point { row: 2, col: 2 })
+    e.place(Point { row: 0, col: 3 }, true)
+    assert e.selected() == "st\nsecond\nth"
+    e.insert("A\nB")
+    assert e.data.text() == "firA\nBird\nfourth"
+    assert e.dirty()
+    e.saved = e.revision
+    e.undo()
+    assert e.data.text() == "first\nsecond\nthird\nfourth"
+    assert e.dirty()
+    assert e.sel.head.col == 3
+    e.redo()
+    assert !e.dirty()
+    e.undo()
+    e.insert("x")
+    e.redo()
+    assert e.dirty()
+    assert e.data.text() == "firxird\nfourth"
+}
+
+test "structural splices agree with a flat string" (seed: u64) {
+    let e = Editor.load("")
+    let model = ""
+    for i in 0..160 {
+        let r = (i * 47 + seed * 19) % e.data.rows()
+        let c = (i * 13 + seed) % (e.data.line(r).len() + 1)
+        let offset = c
+        for j in 0..r { offset += e.data.line(j).len() + 1 }
+        let change = if i % 4 == 0 { "\nt" } else { "a" }
+        e.place(Point { row: r, col: c })
+        e.insert(change)
+        model = "${model[0..offset]}$change${model[offset..model.len()]}"
+        assert e.data.text() == model
+    }
+    for _ in 0..160 { e.undo() }
+    assert e.data.text() == ""
+}
+
+test "long Unicode edit and history work on the right of the gap" {
+    let text = std.text.repeat("abc🙂", 20000)
+    let e = Editor.load("first\n$text")
+    e.data.seek(0)
+    e.place(Point { row: 1, col: 70000 })
+    e.insert("λ")
+    assert e.data.line(1).len() == text.len()+2
+    e.undo()
+    assert e.data.line(1) == text
+    e.redo()
+    assert e.data.line(1)[70000..70002] == "λ"
+}

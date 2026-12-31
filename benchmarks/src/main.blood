@@ -1,0 +1,178 @@
+/// Each workload owns isolated profiles. Never attach to an existing PID.
+namespace comparison
+
+@derive(Copy)
+struct Process { pid: u64, parent: u64, rss: u64 }
+
+struct Reading {
+    count: u64 = 0
+    measured: u64 = 0
+    rss: u64 = 0
+    footprint: u64 = 0
+    cpu: u64 = 0
+    wakeups: u64 = 0
+    pageins: u64 = 0
+    reads: u64 = 0
+    writes: u64 = 0
+}
+
+fn sample(pid: u64) -> Reading needs { std.sys.Process, Mac } {
+    let cmd = std.sys.command("/bin/ps")
+    cmd.args = ["-ax", "-o", "pid=,ppid=,rss="]
+    let result = std.sys.Process.run(cmd) catch {
+        std.sys.IoError { .. } | std.sys.Nonzero { .. } => return Reading {}
+    }
+    let table: Vec<Process> = []
+    for line in result.stdout.lines() {
+        let fields = line.split_whitespace()
+        if fields.len() != 3 { continue }
+        table.push(Process { pid: std.num.parse_u64(fields[0]) ?? 0, parent: std.num.parse_u64(fields[1]) ?? 0,
+            rss: std.num.parse_u64(fields[2]) ?? 0 })
+    }
+    let ids: Vec<u64> = [pid]
+    let reading = Reading {}
+    let i: u64 = 0
+    while i < ids.len() {
+        for row in table {
+            if row.parent == ids[i] { ids.push(row.pid) }
+            if row.pid != ids[i] { continue }
+            reading.count += 1
+            reading.rss += row.rss
+            let stats = Usage {}
+            if Mac.usage(row.pid.to_i32(), 2, mut stats) == 0 {
+                reading.measured += 1
+                reading.footprint += stats.words[9]
+                reading.cpu += cpu_us(stats)
+                reading.wakeups += stats.words[4]
+                reading.pageins += stats.words[6]
+                reading.reads += stats.words[18]
+                reading.writes += stats.words[19]
+            }
+        }
+        i += 1
+    }
+    move reading
+}
+
+fn session(name: str, program: str, move args: Vec<str>, workload: str, trial: u64)
+    -> bool needs { std.sys.Process, std.sys.Clock, std.sys.Stdio, Mac } {
+    let cmd = std.sys.command(program)
+    cmd.args = move args
+    let opts = std.sys.SpawnOptions.piped()
+    opts.stderr = .Null
+    opts.stdout = .Null
+    let timer = std.time.Timer.start()
+    let child = std.sys.spawn_io(cmd, opts) catch { std.sys.IoError { .. } => return false }
+    defer { child.abort() }
+    let pid = child.pid().to_u64()
+    let appeared: u64 = 0
+    while timer.elapsed_ms() < 6000 {
+        if visible(pid) { appeared = timer.elapsed_ns() / 1000; break }
+        std.time.sleep(std.time.millis(5))
+    }
+    let samples: Vec<u64> = if workload == "idle-small" { [6000, 8000, 15000, 20000, 30000] } else { [6000, 8000] }
+    for at in samples {
+        let now = timer.elapsed_ms()
+        if now < at { std.time.sleep(std.time.millis((at - now).to_i64())) }
+        if (child.try_wait() ?? .Some(.Unknown)).is_some() { std.sys.Stdio.eprintln("$name exited early"); return false }
+        let r = sample(pid)
+        // A process can exit between ps and proc_pid_rusage. Keep every
+        // incomplete capture, then retry the entire snapshot for up to 0.5s.
+        if workload == "stdlib" {
+            for _ in 0..5 {
+                if r.measured == r.count { break }
+                std.sys.Stdio.write_out("$name,$trial,$at,${timer.elapsed_ms()},${r.count},${r.measured}\n") catch { std.sys.IoError { .. } => return false }
+                std.time.sleep(std.time.millis(80))
+                r = sample(pid)
+            }
+        }
+        std.sys.Stdio.eprintln("$name,$workload,$trial,$appeared,$at,${r.count},${r.measured},${r.rss},${r.footprint},${r.cpu},${r.wakeups},${r.pageins},${r.reads},${r.writes}")
+        if r.count == 0 || r.count != r.measured || appeared == 0 || r.footprint == 0 { return false }
+    }
+    true
+}
+
+fn run(base: str, trial: u64, workload: str, index: u64, reuse: bool)
+    -> bool needs { std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Fs, Mac } {
+    let target = std.path.join(base, match workload {
+        "project" | "stdlib" => workload.clone()
+        "idle-small" => "small/main.blood"
+        _ => "$workload/main.blood"
+    })
+    let profile = std.path.join(base, if reuse { "shared-$workload" } else { "$trial-$workload" })
+    match index {
+        0 => {
+            let bin = std.sys.Fs.resolve("build/Bloodcode.app/Contents/MacOS/Bloodcode") ?? ""
+            session("Bloodcode", bin, [target.clone()], workload, trial)
+        }
+        1 => session("Zed", "/Applications/Zed.app/Contents/MacOS/zed",
+            ["--user-data-dir", "$profile-zed", target.clone()], workload, trial)
+        _ => session("VS Code", "/Applications/Visual Studio Code.app/Contents/MacOS/Code",
+            ["--user-data-dir", "$profile-code", "--extensions-dir", "$profile-ext",
+            "--disable-extensions", "--skip-welcome", "--skip-release-notes", "--new-window", target.clone()], workload, trial)
+    }
+}
+
+fn fixture(base: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let line = "pub fn calculate(value: u64) -> u64 { value * 17 + 51 }\n"
+    for name in ["small", "large", "project"] { std.sys.Fs.make_dir_all("$base/$name")? }
+    std.sys.write_text("$base/small/main.blood", std.text.repeat(line, 1000))?
+    std.sys.write_text("$base/large/main.blood", std.text.repeat(line, 200000))?
+    let body = std.text.repeat(line, 40)
+    for i in 0..20 {
+        let dir = "$base/project/module$i"
+        std.sys.Fs.make_dir_all(dir)?
+        for j in 0..50 { std.sys.write_text("$dir/unit$j.blood", body)? }
+    }
+}
+
+fn copy_sources(src: str, dest: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.make_dir_all(dest)?
+    let files: u64 = 0
+    for entry in std.sys.Fs.list(src)? {
+        let path = std.path.join(src, entry.name)
+        let target = std.path.join(dest, entry.name)
+        if entry.kind is .Dir { files += copy_sources(path, target)? }
+        if entry.kind is .File && entry.name.ends_with(".blood") {
+            std.sys.write_text(target, std.sys.Fs.read_text(path)?)?
+            files += 1
+        }
+    }
+    files
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Mac } {
+        let mode = std.sys.Env.arg(0) ?? ""
+        if mode == "--compiler" { return compiler_bench() ?? 8 }
+        if mode == "--memory" { return memory_bench() ?? 8 }
+        let reuse = mode == "--suite" || mode == "--stdlib"
+        let rounds = if mode == "--full" || reuse { 3u64 } else { 1u64 }
+        let temp = std.r#test.TempDir.new_in("/private/tmp", "bc") catch { std.sys.IoError { .. } => return 2 }
+        defer temp.close_quiet()
+        let base = temp.path()
+        fixture(base) catch { std.sys.IoError { .. } => return 2 }
+        let cases: Vec<str> = ["small", "large", "project"]
+        if mode == "--idle" { cases = ["idle-small"] }
+        if reuse {
+            let n = copy_sources(".toolchain/blood/std", "$base/stdlib") ?? 0
+            if n != 681 { std.sys.Stdio.eprintln("Expected 681 .blood files from Blood v0.0.28 std"); return 4 }
+            if mode == "--stdlib" { cases.clear() }
+            cases.push("stdlib")
+        }
+        // Prime the observer before timing process launches.
+        let _ = visible(0)
+        std.sys.Stdio.eprintln("app,workload,trial,first_window_us,sample_ms,processes,accounted,rss_KiB,footprint_bytes,cpu_us,idle_wakeups,pageins,disk_read_bytes,disk_write_bytes")
+        let first = if reuse { 0u64 } else { 1u64 }
+        for trial in first..=rounds {
+            let offset: u64 = 0
+            for name in cases {
+                for k in 0..3 {
+                    if !run(base, trial, name, (k + offset + trial + 2) % 3, reuse) { return 3 }
+                }
+                offset += 1
+            }
+        }
+        0
+    }
+}

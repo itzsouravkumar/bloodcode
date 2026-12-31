@@ -1,0 +1,1347 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bloodcode — A native editor for every language</title>
+<meta name="description" content="Create projects in any language with a native editor written in Blood. Compare local performance measurements with Zed and VS Code.">
+<meta name="theme-color" content="#080708"><link rel="icon" href="assets/mark.svg">
+<link rel="preload" href="assets/light.woff2" as="font" type="font/woff2" crossorigin>
+<style>@font-face{font-family:Plex;src:url(assets/mono.woff2) format('woff2');font-display:swap}
+@font-face{font-family:Plex;font-weight:300;src:url(assets/light.woff2) format('woff2');font-display:swap}
+:root{--bg:#080708;--ink:#f7f3f2;--line:#433539;--red:#ff293f;--dim:#b6a9ae;--mono:Plex,monospace;color-scheme:dark}
+*{box-sizing:border-box;border-radius:0}
+body,h1,h2,h3,p,pre{margin:0}
+body{background:var(--bg);color:var(--ink);font:300 14px/1.6 var(--mono)}
+a,summary,label{cursor:pointer;color:inherit;text-decoration:none}
+a:hover,summary:hover,label:hover{color:#ff5a64}
+:focus-visible,input:focus-visible+label{outline:2px solid #ff666e;outline-offset:4px}
+::selection{background:#88142c;color:white}
+.wrap{width:min(90%,1360px);margin:auto}
+.lucide{width:17px;height:17px;vertical-align:middle;flex-shrink:0;stroke-width:1.5}
+nav,footer,.brand,.source,.links,.actions,.button,.chrome,.tools,.filefind,.status,.sectionhead,summary,.commands span{display:flex;align-items:center}
+nav,summary,.sectionhead{justify-content:space-between}
+header{border-bottom:1px dashed var(--line)}
+nav{height:76px;font-size:13px}
+.brand{font:450 21px/1 system-ui,sans-serif;letter-spacing:-.9px;gap:9px}
+.brand svg{width:24px}
+.links{gap:clamp(20px,3.6vw,62px);color:#dbd3d5}
+.source{gap:10px;padding:9px 15px;border:1px solid #534447}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse 68% 42% at 50% 70%,#fa193d99,transparent 83%),radial-gradient(ellipse 65% 38% at 50% 74%,#ce001a66,transparent 93%),linear-gradient(180deg,#080708 22%,#160608 57%,#080708 92%)}
+.hero:before,.hero:after{content:'';position:absolute;inset:0;z-index:-2;pointer-events:none}
+.hero:before{width:min(90%,1360px);margin:auto;border-inline:1px dashed #67374277;background:repeating-linear-gradient(90deg,#dd808612 0 1px,transparent 1px 25%);mask-image:linear-gradient(#000,transparent 66%)}
+.hero:after{background:radial-gradient(ellipse 50% 36% at 0% 51%,#d3002170,transparent 85%),radial-gradient(ellipse 50% 36% at 100% 51%,#d3002170,transparent 85%)}
+.grain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;mix-blend-mode:screen;opacity:.105}
+.art{position:absolute;inset:0;pointer-events:none;z-index:-1;color:#ff172e;max-width:1960px;margin:auto}
+.radiograph{position:absolute;width:min(36vw,650px);left:-14%;top:clamp(114px,12vw,222px);transform:rotate(-8deg);filter:drop-shadow(0 0 8px #ff001e80)}
+.opposite{left:auto;right:-13%;top:clamp(-85px,-4vw,-40px);transform:rotate(170deg)}
+.intro{text-align:center;position:relative;padding:clamp(83px,8vw,148px) 0 clamp(73px,7vw,135px)}
+.kicker{display:flex;gap:10px;justify-content:center;align-items:center;color:#e5c3c7;font-size:12px}
+.kicker i{width:6px;height:6px;background:var(--red);box-shadow:0 0 12px #ff183f}
+h1{width:min(58vw,915px);margin:36px auto 25px;line-height:0}
+.word{width:100%;stroke:#0e090b;stroke-width:4.8px}
+.intro p{font-size:clamp(14px,1.18vw,19px);line-height:1.7;color:#e4d9da;letter-spacing:-.45px}
+.actions{gap:15px;justify-content:center;margin-top:35px}
+.button{height:50px;padding:0 22px;gap:12px;font-size:14px;background:#0e090bed;border:1px solid #6c4248;transition:background .2s}
+.button:hover{color:white;border-color:var(--red);background:#3b0a10}
+.primary{background:#ff243d;border-color:#ff4754;color:white;box-shadow:0 0 32px #d005203d}
+.primary:hover{background:#ce1026}
+.ide{width:min(90%,1360px);height:clamp(590px,58vw,870px);margin:0 auto;box-shadow:0 22px 62px #02010399,0 0 0 7px #ffffff05,0 0 0 8px #ffe8e910,inset 0 0 30px #fff2f204;border:1px solid #ffe6ea35;background:linear-gradient(120deg,#161418ce,#0c0c11e6 52%,#100f13d6);backdrop-filter:blur(22px) saturate(75%);-webkit-backdrop-filter:blur(22px) saturate(75%);color:#dcd3d7;font:300 13px/1.6 var(--mono);position:relative}
+.sectionhead:before{content:'+';font-size:20px;position:absolute;color:#db6c77;line-height:1;top:-11px}
+.sectionhead:before{left:-8px}
+.chrome,.status{background:#fdfbff06;padding:0 20px;gap:11px;height:49px;border-bottom:1px solid #36282d}
+.chrome>svg:first-child{width:18px}
+.divider{border-left:1px solid var(--line);height:20px;margin:0 5px}
+.filefind{margin:auto;width:32%;border:1px solid #393034;background:#ffffff07;color:#ac9fa6;font-size:12px;padding:4px 10px;gap:12px}
+.filefind small,.status span{margin-left:auto}
+.tools{gap:17px}.tools :first-child{color:#a9dba5}
+.tools :nth-child(2),.buffer>label svg:first-child,aside label svg,article svg{color:#ff4359}
+.workspace{display:flex;height:calc(100% - 78px);overflow:hidden}
+.buffer{overflow:hidden}.doc{height:calc(100% - 40px)}.doc pre{max-height:calc(100% - 30px)}
+.veil{position:absolute;inset:auto 0 0;height:clamp(170px,19vw,295px);pointer-events:none;background:linear-gradient(transparent,#08070850 30%,#080708ed 84%,#080708);z-index:2}
+.veil:before,.veil:after{content:'';position:absolute;inset:0;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);mask-image:linear-gradient(transparent,#000 65%)}
+.veil:after{backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);mask-image:linear-gradient(transparent 20%,#000 84%)}
+.frame{position:relative}.inside{margin-top:-1px;background:linear-gradient(#080708,#08070800 22%)}
+.download{display:flex;align-items:center;gap:13px;padding:14px 0;border-bottom:1px dashed var(--line)}
+.download .lucide{color:#fcc}
+.ide:has(#f3:checked) aside label[for=f3],.ide:has(#f4:checked) aside label[for=f4]{background:#69233170;color:#ff929a}
+#f3:checked~.three,#f4:checked~.four{display:block}
+.ide:has(#f3:checked) .lang:after{content:'Python'}.ide:has(#f4:checked) .lang:after{content:'TypeScript'}
+.ide:has(#f1:checked) .lang:after,.ide:has(#f2:checked) .lang:after{content:'Blood'}
+.lang{font-style:normal}
+aside{flex:0 0 23%;border-right:1px solid #332b30;background:#0c0b1059;padding-top:12px;font-size:12px}
+aside strong{padding:0 16px;font-weight:300;color:#baadb4}
+aside>*{display:flex;align-items:center;gap:8px;padding-left:14px;line-height:30px}
+aside .indent{padding-left:28px}
+aside label{padding-left:54px}
+.ide:has(#f1:checked) aside label[for=f1],.ide:has(#f2:checked) aside label[for=f2]{background:#69233170;color:#ff929a}
+.buffer{flex:1;min-width:0;background:linear-gradient(#ffffff04 40px,transparent 40px)}
+aside label{font-weight:300}.buffer label,.plots>label{display:inline-flex;align-items:center;gap:10px;padding:0 16px;height:40px;font-size:12px;color:#afa5aa;border-right:1px solid #332b30}
+input[type=radio]{position:absolute;opacity:0;width:1px;height:1px}
+input:checked+label{background:#ffffff09;color:white;box-shadow:inset 0 -1px #ffc9d677}
+.doc{display:none}
+#f1:checked~.one,#f2:checked~.two{display:block}
+.doc div{color:#bdb1b6;padding:6px 17px;border-bottom:1px solid #332b30;font-size:11px}
+pre{font:inherit;overflow:auto}
+.doc pre{scrollbar-width:thin;padding:9px 0 18px;line-height:1.8;counter-reset:line}
+.doc code{display:block;min-height:1.8em;font:inherit}
+.doc code:before{display:inline-block;width:30px;text-align:right;margin-right:22px;color:#82727c;counter-increment:line;content:counter(line)}
+.doc code:first-child{background:#ffd1d909}
+.doc b{font-weight:400;color:#ff6875}.doc em{font-style:normal;color:#f2be87}
+.buffer .doc code{width:max-content;min-width:100%}.status{height:29px;font-size:11px;border-top:1px solid #332b30;border-bottom:0}
+.frame{border-inline:1px dashed var(--line)}
+.frame section{border-bottom:1px dashed var(--line);position:relative}
+.inside,.build,#faq{display:grid;grid-template-columns:1fr 1fr}
+.cutaway{display:grid;place-items:center;border-right:1px dashed var(--line);background:repeating-linear-gradient(90deg,#321a205e 0 1px,transparent 1px 48px),repeating-linear-gradient(#321a205e 0 1px,transparent 1px 48px)}
+.stack{width:95%;overflow:visible;max-width:100%}.cutaway{min-width:0}
+@supports (animation-timeline:view()){
+@media(prefers-reduced-motion:no-preference){
+.cutaway{view-timeline-name:--assembly}
+.plate{animation:unfold linear both;animation-timeline:--assembly;animation-range:entry 0% cover 40%}
+.p0{--lift:-110px}.p1{--lift:0px}.p2{--lift:110px}
+@keyframes unfold{from{transform:translateY(var(--lift))}to{transform:translateY(0)}}
+}}
+.explain,.build>div,#faq>*,.sectionhead,.plots,footer{padding:clamp(26px,4vw,70px)}
+h2,h3{font-family:system-ui,sans-serif;font-weight:320;line-height:1.08;letter-spacing:-.055em}
+h2{font-size:clamp(33px,4vw,65px)}
+h3{font-size:23px;letter-spacing:-.03em}
+article{margin-top:36px;padding-left:39px;position:relative}
+article svg.lucide{width:21px;height:21px;position:absolute;left:0;top:3px}
+.frame p{color:var(--dim);margin:12px 0;max-width:59ch}
+.sectionhead{border-bottom:1px dashed var(--line)}
+.frame a:not(.brand){color:#ff6978}.frame a:hover{color:white}
+.plots{padding-top:25px}
+.bench-bar{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:flex-start;margin:4px 0 24px}
+.legend{display:flex;flex-wrap:wrap;gap:18px;font-size:12px;color:#cfc2c6}
+.legend span{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.legend i{display:inline-block;width:11px;height:11px}
+.sw0{background:#e31c35}.sw1{background:#781e2c}.sw2{background:#3d1c24}
+.swcap{background:linear-gradient(135deg,#b8283e 0 50%,#6a2a39 50% 100%)}
+.leg-cap{color:#b6a9ae}
+.plotsgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line);margin:0 0 24px;background:#0b090b}
+.chart{display:flex;flex-direction:column;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:0;background:#0b090b;position:relative;isolation:isolate;min-width:0}
+.chart:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 105%,#7d0f2438,transparent 72%);opacity:0;transition:opacity .3s;pointer-events:none}
+.chart:hover:before{opacity:1}
+.col-head{padding:20px 16px 14px;min-height:118px;display:flex;flex-direction:column;gap:4px}
+.chart .metric{display:flex;flex-direction:column;gap:4px}
+.metric h3{font:500 18px/1.15 system-ui,sans-serif;letter-spacing:-.025em;color:#fff}
+.metric small{white-space:nowrap;font-size:11px;color:#cfafb4}
+.chart .col-head p{font-size:11px;line-height:1.45;color:var(--dim);margin:4px 0 0;max-width:none}
+.col-plot{position:relative;height:300px;display:flex;align-items:flex-end;gap:0;margin-top:auto;border-bottom:1px solid #5a3c44;overflow:visible}
+.datum{position:absolute;left:0;right:0;border-top:1px dashed #ffd8de45;z-index:2;pointer-events:none}
+.delta{position:absolute;left:0;width:33.333%;padding:0 4px 10px 8px;z-index:4;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;line-height:1}
+.delta.lift{padding-bottom:32px}
+.delta .pct{font:200 clamp(26px,2.2vw,36px)/.95 system-ui,sans-serif;letter-spacing:-.05em;color:#f7ecef;white-space:nowrap;font-variant-numeric:tabular-nums}
+.delta .pct i{font-style:normal;font-size:.58em;margin-left:2px;color:#ff4c60;vertical-align:baseline}
+.delta small{font:300 10px/1.3 var(--mono);color:#c5b2b8;margin-top:4px;white-space:nowrap}
+.col-bar{position:relative;flex:1;height:100%;min-width:0}
+.vfill{position:absolute;left:0;right:0;bottom:0;display:block;transform-origin:bottom;z-index:1}
+.vval{position:absolute;left:0;right:0;text-align:center;font:500 11.5px/1.2 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;z-index:3;pointer-events:none;letter-spacing:-.03em}
+.vval.inside{color:#fff;transform:translateY(calc(100% + 9px));text-shadow:0 1px 3px #0006}
+.vval.above{color:#f2e7ea;margin-bottom:6px}
+.col-labels{display:flex;gap:0;border-top:0;background:#0f0b0d}
+.col-labels span{flex:1;min-width:0;text-align:center;font:300 10.5px/1.3 var(--mono);padding:9px 2px;color:#b8a8ae;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.col-labels .lbl-0{color:#ff9aa5;background:#260c11}
+@media (prefers-reduced-motion:no-preference){
+@keyframes vrise{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.vfill{animation:vrise .85s cubic-bezier(.17,.75,.32,1) both}
+@supports ((animation-timeline:view()) and (animation-range:entry)){
+.chart{view-timeline-name:--plot}
+.vfill{animation-duration:auto;animation-timeline:--plot;animation-range:entry 0% entry 50%}
+}
+}
+.stage{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(18px,2vw,32px);padding:clamp(26px,4vw,70px)}
+.scene{grid-column:span 2;min-width:0;overflow:hidden;position:relative;padding:clamp(26px,3vw,46px) clamp(24px,3vw,44px) 0;border:1px dashed #51333b;background:radial-gradient(ellipse at 68% 105%,#80112677,transparent 70%),#0d0a0d}
+.scene:first-child,.scene:last-child{grid-column:span 3}
+.scene h3{font-size:clamp(26px,2.3vw,36px)}
+.scene p{min-height:3.2em;margin:12px 0 24px}
+.scene:after{content:"";position:absolute;inset:auto 0 0;height:66px;background:linear-gradient(transparent,#0e090de6);pointer-events:none}
+.mini{height:300px;margin-bottom:-52px;position:relative;border:1px solid #70434b;background:linear-gradient(125deg,#21191eee,#100c10 60%);box-shadow:0 0 0 6px #ffc8de09,0 20px 50px #0007;overflow:hidden;font-size:clamp(12px,1vw,15px);line-height:2;color:#dcd1d6;white-space:nowrap}
+.mhead,.prefshot>div{display:flex;gap:10px;align-items:center;padding:12px 20px;border-bottom:1px solid #3e2d35}
+.mhead{background:#ffffff05}.mhead>span,.prefshot span{margin-left:auto;color:#e2a4af}
+.mini svg{width:15px;color:#ff556c}.mini b{color:#ff8193;font-weight:400}
+.mrow{display:flex;height:100%}.mrow>div{padding:16px 30px 16px 14px;border-right:1px solid #50313c}.mini pre{overflow:hidden;padding:20px}
+.mpicker{position:absolute;top:39%;left:20%;width:60%;background:#171016ed;border:1px solid #80505e;backdrop-filter:blur(9px);box-shadow:0 18px 60px #000c}
+.mpicker>div{padding:8px 16px}.mpicker>div+div,.prefshot>div:nth-child(3){background:#71192e66}
+.swatches{height:12px;width:12px;box-shadow:-22px 0 #f75,-44px 0 #ff384d;background:#ff77a2}
+.gitshot del,.gitshot ins{display:block;text-decoration:none;background:#fa143126;color:#ff8f9a}
+.gitshot ins{background:#79fb9220;color:#98d8a7}.termshot b{color:#98d8a7}
+.type{display:inline-block;vertical-align:bottom;overflow:hidden;width:6ch}.termshot .type{width:19ch}
+.install-links{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:20px}
+.install p strong{font-weight:450;color:#fff}
+.install pre{background:#0c080b;border:1px solid var(--line);padding:12px 14px;font-size:12px;line-height:1.75;color:#f3e5e7;overflow-x:auto;margin:10px 0 0}
+.install .install-note{margin-top:14px;margin-bottom:0;font-size:12px}
+.explain{align-self:center}.frame .inside{padding-block:4vw}
+@media(prefers-reduced-motion:no-preference){
+html{scroll-behavior:smooth}
+@keyframes slide{from{opacity:0;transform:translateY(15px)}to{opacity:1;transform:none}}
+@keyframes type{from{width:0}}
+.mini{transition:transform .45s ease}.scene:hover .mini{transform:translateY(-14px)}
+.doc,details[open] p{animation:slide .38s ease-out both}
+.type{animation:type .54s .32s steps(6) backwards}.termshot .type{animation:type .9s .24s steps(19) backwards}
+.output,.mpicker>div+div{animation:slide .32s 1.16s backwards}
+.gitshot ins,.prefshot>div:nth-child(3){animation:slide .4s .42s backwards}
+@supports (animation-timeline:view()){
+@keyframes screen{from{transform:perspective(1300px) rotateX(6deg) scale(.94);opacity:.5}to{transform:none;opacity:1}}
+.ide,.scene,.explain article{animation:screen linear both;animation-timeline:view();animation-range:entry 0% entry 75%}
+}}
+@media(max-width:1180px){.plotsgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:960px){.buffer label{padding:0 9px!important}.buffer label svg{display:none}}
+@media(min-width:761px) and (max-width:1050px){.stage{grid-template-columns:repeat(2,minmax(0,1fr))}.stage .scene{grid-column:span 1}.mini{font-size:11px}.mini pre{padding:12px}.mrow>div{display:none}.mpicker{left:9%;width:82%}}
+@media(max-width:760px){
+.stage{grid-template-columns:1fr;padding:22px 14px}.stage .scene{grid-column:1;padding:24px 18px 0}
+.mini{font-size:11px;height:250px}.mini pre{padding:13px}.mpicker{left:8%;width:84%}.mrow>div{display:none}
+.scene p{margin-bottom:15px}.plots{padding:20px 12px}.plotsgrid{grid-template-columns:1fr}.col-plot{height:240px}.col-head{min-height:auto;padding:18px 14px 12px}.metric h3{font-size:18px}.chart .col-head p{font-size:11px}.delta .pct{font-size:28px}.vval{font-size:11px}
+}
+.build{background:radial-gradient(ellipse at 0% 100%,#65001188,transparent 70%)}
+.build>div{min-width:0}
+.commands{align-self:center}.commands span{gap:12px;margin-bottom:12px;color:#dcc6cc}
+.commands pre{background:#0c080b;border:1px solid var(--line);padding:22px;font-size:13px;line-height:2}
+#faq{grid-template-columns:1fr 2fr}
+details{border-top:1px dashed var(--line)}
+summary{gap:20px;padding:22px 0;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary svg{color:#ff4255}
+details[open] svg{transform:rotate(45deg)}
+footer{gap:32px}.brand{margin-right:auto}nav .brand{margin-right:0}
+@media(max-width:950px){
+.wrap{width:94%}.ide{width:90%}.links{gap:18px}
+.radiograph{left:-14%;top:165px}.opposite{left:auto;right:-12%;top:0}
+aside{flex-basis:190px}aside label{padding-left:34px}
+.ide{font-size:12px}.buffer label{padding:0 9px}.buffer label svg:last-child{display:none}.inside,.build,#faq{grid-template-columns:1fr}
+.cutaway{border-right:0;border-bottom:1px dashed var(--line)}
+.stack{max-width:520px}.build .commands,#faq>div{padding-top:0}
+}
+@media(max-width:690px){
+body{font-size:13px}.wrap{width:94%}header nav{height:62px;padding:0 7px}.links{display:none}
+.brand{font-size:18px}.source{font-size:12px;padding:6px 11px}
+.intro{padding:115px 0 118px}.kicker{font-size:10px}
+h1{width:90vw;margin:27px auto 20px}
+.radiograph{width:57vw;left:-18%;top:338px}.opposite{left:auto;top:-48px;right:-16%}
+.intro p{font-size:clamp(11px,3.3vw,14px)}
+.actions{margin-top:25px;gap:8px}.button{font-size:11px;gap:6px;padding:0 10px;height:44px}
+.ide{width:92%;height:clamp(455px,70vh,610px);margin-bottom:0}.veil{height:140px}.buffer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:36px 36px 1fr}.buffer label{height:36px}.doc{grid-column:1/-1;height:auto;min-width:0;overflow:hidden}.doc pre{max-height:100%}.buffer label{font-size:10px;padding:0 9px;gap:7px}
+.chrome{height:40px;padding:0 12px}.tools{margin-left:auto;gap:10px}.tools svg{width:14px}
+aside,.filefind,.divider,.chrome>svg.lucide,.status span,.buffer label svg:last-child{display:none}
+.workspace{min-height:auto}.doc pre{font-size:12px}.doc code:before{width:20px;margin-right:12px}
+.sectionhead{align-items:flex-start;gap:22px;flex-direction:column}
+footer{flex-wrap:wrap;gap:17px}footer .brand{width:100%}
+}
+@media(max-width:395px){.button .lucide{display:none}}
+</style></head>
+<body id="top">
+<header><nav class="wrap" aria-label="Main"><a class="brand" href="#top"><svg viewBox="0 0 32 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#ff233e" d="M16 0 31 20H1ZM1 22H31L28 27H4ZM6 29H26L21 33H11Z"/></svg> Bloodcode</a>
+<div class="links"><a href="#editor">Editor</a><a href="#features">Features</a><a href="#inside">Architecture</a><a href="#bench">Benchmarks</a><a href="#faq">FAQ</a></div>
+<a class="source" href="https://github.com/itzsouravkumar/bloodcode"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-git-branch"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <line x1="6" x2="6" y1="3" y2="15" />
+  <circle cx="18" cy="6" r="3" />
+  <circle cx="6" cy="18" r="3" />
+  <path d="M18 9a9 9 0 0 1-9 9" />
+</svg>
+ GitHub <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-arrow-up-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M7 7h10v10" />
+  <path d="M7 17 17 7" />
+</svg>
+</a></nav></header>
+<main>
+<section class="hero">
+<div class="art" aria-hidden="true"><svg class='radiograph' viewBox='0 0 500 430' fill='none' aria-hidden='true'>
+<defs>
+<filter id='etch' x='-20%' y='-20%' width='140%' height='140%'>
+<feTurbulence type='fractalNoise' baseFrequency='.016 .055' numOctaves='3' seed='14' result='n'/>
+<feDisplacementMap in='SourceGraphic' in2='n' scale='8' xChannelSelector='R' yChannelSelector='G'/></filter>
+<filter id='dust'><feTurbulence type='fractalNoise' baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter>
+<g id='palm' stroke='currentColor' stroke-linejoin='round' stroke-linecap='round'>
+<path d='M-90 267Q56 266 119 209C170 170 197 143 251 142L340 115Q359 106 379 103L449 93C494 88 496 117 457 126L401 142Q345 159 301 181L342 192Q369 200 376 231L395 279Q406 321 375 306L345 261 300 244L311 279 301 342Q293 368 274 352L263 290 232 265 222 289 203 333Q182 360 170 333L173 303 154 285Q135 295 112 317L41 421 -72 510' stroke-width='3'/>
+<path d='M142 195Q192 113 248 75L290 34Q314 19 317 48Q312 73 284 97L259 143M172 226Q209 153 266 155L315 134M264 183Q270 213 302 244M152 282L187 269 224 238M226 259Q237 241 252 211M299 182L264 187'/>
+<path d='M-80 318Q91 257 132 221T226 150M-56 396Q58 342 117 273T256 174M-51 431Q34 372 105 304T250 193M-50 341Q52 318 130 245L211 198M147 211Q155 255 191 269M138 222Q139 263 176 274'/><path opacity='.68' transform='translate(0 2)' d='M-50 269Q60 256 130 199L234 141 330 117Q403 97 462 95M-55 342Q76 300 150 222Q201 176 280 168L386 130 463 108M130 204Q189 117 247 82L294 35M250 191L346 208Q364 218 385 293M232 228Q296 259 290 341M162 278Q201 268 185 332'/><path opacity='.68' transform='translate(0 4)' d='M-50 269Q60 256 130 199L234 141 330 117Q403 97 462 95M-55 342Q76 300 150 222Q201 176 280 168L386 130 463 108M130 204Q189 117 247 82L294 35M250 191L346 208Q364 218 385 293M232 228Q296 259 290 341M162 278Q201 268 185 332'/><path opacity='.68' transform='translate(0 6)' d='M-50 269Q60 256 130 199L234 141 330 117Q403 97 462 95M-55 342Q76 300 150 222Q201 176 280 168L386 130 463 108M130 204Q189 117 247 82L294 35M250 191L346 208Q364 218 385 293M232 228Q296 259 290 341M162 278Q201 268 185 332'/><path opacity='.68' transform='translate(0 8)' d='M-50 269Q60 256 130 199L234 141 330 117Q403 97 462 95M-55 342Q76 300 150 222Q201 176 280 168L386 130 463 108M130 204Q189 117 247 82L294 35M250 191L346 208Q364 218 385 293M232 228Q296 259 290 341M162 278Q201 268 185 332'/><path opacity='.68' transform='translate(0 10)' d='M-50 269Q60 256 130 199L234 141 330 117Q403 97 462 95M-55 342Q76 300 150 222Q201 176 280 168L386 130 463 108M130 204Q189 117 247 82L294 35M250 191L346 208Q364 218 385 293M232 228Q296 259 290 341M162 278Q201 268 185 332'/><path opacity='.68' transform='translate(0 12)' d='M-50 269Q60 256 130 199L234 141 330 117Q403 97 462 95M-55 342Q76 300 150 222Q201 176 280 168L386 130 463 108M130 204Q189 117 247 82L294 35M250 191L346 208Q364 218 385 293M232 228Q296 259 290 341M162 278Q201 268 185 332'/><path d='M-60 306Q41 283 125 221Q113 232 132 241Q53 289 -60 360Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M-60 306Q41 283 125 221Q113 232 132 241Q53 289 -60 360Z' transform='translate(-1 2)' opacity='.67'/><path d='M-60 306Q41 283 125 221Q113 232 132 241Q53 289 -60 360Z' transform='translate(-2 4)' opacity='.67'/><path d='M-60 306Q41 283 125 221Q113 232 132 241Q53 289 -60 360Z' transform='translate(-3 6)' opacity='.67'/><path d='M-40 390L132 254Q148 246 151 267L-40 451Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M-40 390L132 254Q148 246 151 267L-40 451Z' transform='translate(-1 2)' opacity='.67'/><path d='M-40 390L132 254Q148 246 151 267L-40 451Z' transform='translate(-2 4)' opacity='.67'/><path d='M-40 390L132 254Q148 246 151 267L-40 451Z' transform='translate(-3 6)' opacity='.67'/><path d='M154 222Q165 198 252 162Q269 163 258 180L175 224Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M154 222Q165 198 252 162Q269 163 258 180L175 224Z' transform='translate(-1 2)' opacity='.67'/><path d='M154 222Q165 198 252 162Q269 163 258 180L175 224Z' transform='translate(-2 4)' opacity='.67'/><path d='M154 222Q165 198 252 162Q269 163 258 180L175 224Z' transform='translate(-3 6)' opacity='.67'/><path d='M269 156L344 128Q361 124 357 139L277 172Q264 175 269 156Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M269 156L344 128Q361 124 357 139L277 172Q264 175 269 156Z' transform='translate(-1 2)' opacity='.67'/><path d='M269 156L344 128Q361 124 357 139L277 172Q264 175 269 156Z' transform='translate(-2 4)' opacity='.67'/><path d='M269 156L344 128Q361 124 357 139L277 172Q264 175 269 156Z' transform='translate(-3 6)' opacity='.67'/><path d='M366 122L411 111 417 124 371 139Q360 134 366 122Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M366 122L411 111 417 124 371 139Q360 134 366 122Z' transform='translate(-1 2)' opacity='.67'/><path d='M366 122L411 111 417 124 371 139Q360 134 366 122Z' transform='translate(-2 4)' opacity='.67'/><path d='M366 122L411 111 417 124 371 139Q360 134 366 122Z' transform='translate(-3 6)' opacity='.67'/><path d='M425 110Q452 95 470 106Q459 118 427 123Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M425 110Q452 95 470 106Q459 118 427 123Z' transform='translate(-1 2)' opacity='.67'/><path d='M425 110Q452 95 470 106Q459 118 427 123Z' transform='translate(-2 4)' opacity='.67'/><path d='M425 110Q452 95 470 106Q459 118 427 123Z' transform='translate(-3 6)' opacity='.67'/><path d='M172 175L248 93 265 104 209 148Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M172 175L248 93 265 104 209 148Z' transform='translate(-1 2)' opacity='.67'/><path d='M172 175L248 93 265 104 209 148Z' transform='translate(-2 4)' opacity='.67'/><path d='M172 175L248 93 265 104 209 148Z' transform='translate(-3 6)' opacity='.67'/><path d='M255 85L300 43Q315 50 271 95Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M255 85L300 43Q315 50 271 95Z' transform='translate(-1 2)' opacity='.67'/><path d='M255 85L300 43Q315 50 271 95Z' transform='translate(-2 4)' opacity='.67'/><path d='M255 85L300 43Q315 50 271 95Z' transform='translate(-3 6)' opacity='.67'/><path d='M270 197L348 212 344 235 274 218Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M270 197L348 212 344 235 274 218Z' transform='translate(-1 2)' opacity='.67'/><path d='M270 197L348 212 344 235 274 218Z' transform='translate(-2 4)' opacity='.67'/><path d='M270 197L348 212 344 235 274 218Z' transform='translate(-3 6)' opacity='.67'/><path d='M352 223Q368 218 376 266L364 267Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M352 223Q368 218 376 266L364 267Z' transform='translate(-1 2)' opacity='.67'/><path d='M352 223Q368 218 376 266L364 267Z' transform='translate(-2 4)' opacity='.67'/><path d='M352 223Q368 218 376 266L364 267Z' transform='translate(-3 6)' opacity='.67'/><path d='M372 271L381 267 389 300Q381 306 372 271Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M372 271L381 267 389 300Q381 306 372 271Z' transform='translate(-1 2)' opacity='.67'/><path d='M372 271L381 267 389 300Q381 306 372 271Z' transform='translate(-2 4)' opacity='.67'/><path d='M372 271L381 267 389 300Q381 306 372 271Z' transform='translate(-3 6)' opacity='.67'/><path d='M235 244L252 232 293 273 274 284Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M235 244L252 232 293 273 274 284Z' transform='translate(-1 2)' opacity='.67'/><path d='M235 244L252 232 293 273 274 284Z' transform='translate(-2 4)' opacity='.67'/><path d='M235 244L252 232 293 273 274 284Z' transform='translate(-3 6)' opacity='.67'/><path d='M277 292L294 287 287 341Q276 358 277 292Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M277 292L294 287 287 341Q276 358 277 292Z' transform='translate(-1 2)' opacity='.67'/><path d='M277 292L294 287 287 341Q276 358 277 292Z' transform='translate(-2 4)' opacity='.67'/><path d='M277 292L294 287 287 341Q276 358 277 292Z' transform='translate(-3 6)' opacity='.67'/><path d='M186 279L205 272Q207 310 185 333Z' stroke-width='2.4' fill='currentColor' fill-opacity='.12'/><path d='M186 279L205 272Q207 310 185 333Z' transform='translate(-1 2)' opacity='.67'/><path d='M186 279L205 272Q207 310 185 333Z' transform='translate(-2 4)' opacity='.67'/><path d='M186 279L205 272Q207 310 185 333Z' transform='translate(-3 6)' opacity='.67'/></g></defs><g filter='url(#etch)'><use href='#palm'/><use href='#palm' transform='translate(-6 3)' opacity='.52'/></g></svg><svg class="radiograph opposite" viewBox="0 0 500 430" fill="none"><g filter="url(#etch)"><use href="#palm"/><use href="#palm" transform="translate(-6 3)" opacity=".52"/></g></svg></div>
+<svg class="grain" aria-hidden="true"><rect width="100%" height="100%" filter="url(#dust)"/></svg>
+<div class="intro wrap">
+<div class="kicker"><i></i> Developer preview &nbsp; 0.0.1</div>
+<h1><svg class='word' aria-label='Bloodcode' viewBox='0 0 668 86' fill='currentColor'><path transform='translate(0)' fill-rule='evenodd' d='M0 0H54L66 12V32L56 42 67 53V74L55 86H0ZM17 16V35H46L49 32V19L46 16ZM17 51V70H47L50 67V54L47 51Z'/><path transform='translate(75)' fill-rule='evenodd' d='M0 0H17V70H63V86H0Z'/><path transform='translate(150)' fill-rule='evenodd' d='M13 0H54L67 13V73L54 86H13L0 73V13ZM21 16L17 20V66L21 70H46L50 66V20L46 16Z'/><path transform='translate(225)' fill-rule='evenodd' d='M13 0H54L67 13V73L54 86H13L0 73V13ZM21 16L17 20V66L21 70H46L50 66V20L46 16Z'/><path transform='translate(300)' fill-rule='evenodd' d='M0 0H48L67 19V67L48 86H0ZM17 16V70H40L50 60V26L40 16Z'/><path transform='translate(375)' fill-rule='evenodd' d='M13 0H54L67 13V28H50V20L46 16H21L17 20V66L21 70H46L50 66V58H67V73L54 86H13L0 73V13Z'/><path transform='translate(450)' fill-rule='evenodd' d='M13 0H54L67 13V73L54 86H13L0 73V13ZM21 16L17 20V66L21 70H46L50 66V20L46 16Z'/><path transform='translate(525)' fill-rule='evenodd' d='M0 0H48L67 19V67L48 86H0ZM17 16V70H40L50 60V26L40 16Z'/><path transform='translate(600)' fill-rule='evenodd' d='M0 0H65V16H17V35H59V51H17V70H65V86H0Z'/></svg></h1>
+<p>A native editor for every language.<br>Written in Blood. Built for your toolchain.</p>
+<div class="actions"><a href="#build" class="button primary"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-arrow-down"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 5v14" />
+  <path d="m19 12-7 7-7-7" />
+</svg>
+ Download</a>
+<a class="button" href="#bench"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-chart-no-axes-column"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <line x1="18" x2="18" y1="20" y2="10" />
+  <line x1="12" x2="12" y1="20" y2="4" />
+  <line x1="6" x2="6" y1="20" y2="14" />
+</svg>
+ Benchmarks</a></div>
+</div>
+<section id="editor" class="ide" aria-label="Interactive editor preview">
+<div class="chrome"><svg viewBox="0 0 32 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#ff233e" d="M16 0 31 20H1ZM1 22H31L28 27H4ZM6 29H26L21 33H11Z"/></svg> Bloodcode <span class="divider"></span><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-panel-left"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg>
+<span class="filefind"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-search"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <circle cx="11" cy="11" r="8" />
+  <path d="m21 21-4.3-4.3" />
+</svg>
+ Search files <small>⌘ P</small></span>
+<span class="tools"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-check"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 6 9 17l-5-5" />
+</svg>
+ Check <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-play"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <polygon points="6 3 20 12 6 21 6 3" />
+</svg>
+ <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-settings-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 7h-9" />
+  <path d="M14 17H5" />
+  <circle cx="17" cy="17" r="3" />
+  <circle cx="7" cy="7" r="3" />
+</svg>
+</span></div>
+<div class="workspace"><aside><strong>Explorer</strong><div><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-chevron-down"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m6 9 6 6 6-6" />
+</svg>
+ <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-folder-open"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
+</svg>
+ bloodcode</div>
+<div class="indent"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-chevron-down"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m6 9 6 6 6-6" />
+</svg>
+ <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-folder-open"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
+</svg>
+ src</div>
+<label for="f1"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ main.blood</label><label for="f2"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ index.blood</label>
+<label for="f3"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ worker.py</label><label for="f4"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ client.ts</label>
+<div class="indent"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ package.blood</div></aside>
+<div class="buffer">
+<input type="radio" id="f1" name="file" checked><label for="f1"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ main.blood <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-x"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M18 6 6 18" />
+  <path d="m6 6 12 12" />
+</svg>
+</label>
+<input type="radio" id="f2" name="file"><label for="f2"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ index.blood <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-x"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M18 6 6 18" />
+  <path d="m6 6 12 12" />
+</svg>
+</label>
+<input type="radio" id="f3" name="file"><label for="f3"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ worker.py <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-x"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M18 6 6 18" />
+  <path d="m6 6 12 12" />
+</svg>
+</label>
+<input type="radio" id="f4" name="file"><label for="f4"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ client.ts <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-x"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M18 6 6 18" />
+  <path d="m6 6 12 12" />
+</svg>
+</label>
+<div class="doc three"><div>src &nbsp; / &nbsp; worker.py</div><pre><code><b>from </b>pathlib <b>import </b>Path</code><code><b>from </b>collections <b>import </b>Counter</code><code></code><code></code><code><b>def </b>languages(root: Path) -&gt; Counter[str]:</code><code>    counts = Counter()</code><code></code><code>    <b>for </b>path in root.rglob("*"):</code><code>        <b>if </b>path.is_file() and path.suffix:</code><code>            counts[path.suffix.lower()] += 1</code><code></code><code>    <b>return </b>counts</code><code></code><code></code><code><b>def </b>report(root: Path) -&gt; None:</code><code>    files = languages(root)</code><code>    total = sum(files.values())</code><code></code><code>    <b>for </b>name, count in files.most_common():</code><code>        share = count / total</code><code>        print(f"{name:12} {share:6.1%}")</code><code></code><code></code><code><b>if </b>__name__ == "__main__":</code><code>    report(Path.cwd())</code><code></code></pre></div>
+<div class="doc four"><div>src &nbsp; / &nbsp; client.ts</div><pre><code><b>export </b><b>type </b>Project = {</code><code>  name: string</code><code>  files: string[]</code><code>}</code><code></code><code><b>export </b>function byExtension(project: Project) {</code><code>  <b>const </b>groups = new Map&lt;string, string[]&gt;()</code><code></code><code>  <b>for </b>(<b>const </b>path of project.files) {</code><code>    <b>const </b>extension = path.split(".").pop() ?? ""</code><code>    <b>const </b>group = groups.get(extension) ?? []</code><code></code><code>    group.push(path)</code><code>    groups.set(extension, group)</code><code>  }</code><code></code><code>  <b>return </b>groups</code><code>}</code><code></code><code><b>export </b>function describe(project: Project) {</code><code>  <b>const </b>groups = byExtension(project)</code><code></code><code>  <b>return </b>{</code><code>    name: project.name,</code><code>    extensions: [...groups.keys()],</code><code>    total: project.files.length</code><code>  }</code><code>}</code><code></code></pre></div>
+<div class="doc one"><div>src &nbsp; / &nbsp; main.blood</div><pre><code><b>namespace </b>bloodcode</code><code></code><code><b>fn </b>git_executable() -&gt; <em>str</em> { <b>if </b>std.os.target() is .Windows { "git.exe" } <b>else </b>{ "/usr/bin/git" } }</code><code></code><code><b>fn </b>mono_font() -&gt; <em>str</em> {</code><code>    <b>match </b>std.os.target() {</code><code>        .Windows =&gt; "Consolas"</code><code>        .Linux =&gt; "DejaVu Sans Mono"</code><code>        _ =&gt; "Menlo"</code><code>    }</code><code>}</code><code></code><code><b>fn </b>compiler_path() -&gt; <em>str</em> <b>needs </b>{ std.sys.Fs, std.sys.Env } {</code><code>    <b>if </b>std.sys.Env.var("BLOODCODE_COMPILER") is .Some(path) { <b>return </b>path.clone() }</code><code>    <b>if </b>std.os.argv0_bytes() is .Some(raw) {</code><code>        <b>let </b>exe = std.sys.Fs.resolve(raw.to_str() ?? "") ?? ""</code><code>        <b>let </b>base = std.path.parent(exe) ?? ""</code><code>        <b>for </b>rel in ["../.toolchain/sdk/blood", "../.toolchain/sdk/blood.exe", "../../../../.toolchain/sdk/blood"] {</code><code>            <b>let </b>path = std.path.normalize(std.path.join(base, rel))</code><code>            <b>if </b>std.sys.Fs.exists(path) ?? false { <b>return </b>path.clone() }</code><code>        }</code><code>    }</code><code>    <b>if </b>std.os.target() is .Windows { "blood.exe" } <b>else </b>{ "blood" }</code><code>}</code><code></code><code><b>fn </b>project_for_file(path: str) -&gt; <em>str</em> <b>needs </b>{ std.sys.Fs } {</code><code>    <b>let </b>base = std.path.parent(path) ?? ""</code><code>    <b>let </b>dir = base.clone()</code><code>    <b>for </b>_ in 0..12 {</code><code>        <b>if </b>dir == "/" || dir.is_empty() { break }</code><code>        <b>for </b>manifest in ["package.blood", "workspace.blood", "Cargo.toml", "go.mod", "package.json", "pyproject.toml", "compile_commands.json", "pom.xml", "build.gradle", "CMakeLists.txt", "Gemfile", "composer.json", "pubspec.yaml", ".git"] {</code><code>            <b>if </b>std.sys.Fs.exists(std.path.join(dir, manifest)) ?? false { <b>return </b>dir.clone() }</code><code>        }</code><code>        dir = std.path.parent(dir) ?? ""</code><code>    }</code></pre></div>
+<div class="doc two"><div>src &nbsp; / &nbsp; workspace &nbsp; / &nbsp; index.blood</div><pre><code><b>namespace </b>bloodcode</code><code></code><code>// A negative answer can skip a read. A positive answer must always go</code><code>// through the normal UTF-8 search. Never retain file contents in the index.</code><code><b>struct </b>Filter {</code><code>    path: str</code><code>    stamp: Option&lt;std.sys.Stat&gt; = .None</code><code>    words: Vec&lt;u64&gt; = []</code><code>}</code><code></code><code><b>struct </b>SearchIndex {</code><code>    files: Vec&lt;Filter&gt; = []</code><code>    cursor: u64 = 0</code><code>    bytes: u64 = 0</code><code>    payload: u64 = 0</code><code>}</code><code></code><code><b>fn </b>SearchIndex.start(project: Project) -&gt; SearchIndex {</code><code>    <b>let </b>index = SearchIndex {}</code><code>    <b>for </b>item in project.entries {</code><code>        <b>if </b>!item.folder { index.files.push(Filter { path: item.path.clone() }) }</code><code>    }</code><code>    move index</code><code>}</code><code></code><code>@inline <b>fn </b>gram(text: str, i: u64) -&gt; u64 {</code><code>    <b>let </b>a = text.byte(i).to_u64() * 257 + text.byte(i+1).to_u64()</code><code>    <b>let </b>b = text.byte(i+2).to_u64() * 257 + text.byte(i+3).to_u64()</code><code>    <b>let </b>h = ((a * 66049 + b) * 257 + text.byte(i+4).to_u64()) * 65537</code><code>    h ^ (h &gt;&gt; 17) ^ (h &gt;&gt; 31)</code><code>}</code><code></code><code><b>fn </b>fingerprint(text: str) -&gt; Vec&lt;u64&gt; {</code><code>    <b>let </b>count: u64 = 8</code><code>    while count &lt; 1024 &amp;&amp; count * 256 &lt; text.len() { count *= 2 }</code></pre></div>
+</div></div><div class="status"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-git-branch"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <line x1="6" x2="6" y1="3" y2="15" />
+  <circle cx="18" cy="6" r="3" />
+  <circle cx="6" cy="18" r="3" />
+  <path d="M18 9a9 9 0 0 1-9 9" />
+</svg>
+ main &nbsp; <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-check"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 6 9 17l-5-5" />
+</svg>
+ Ready <span>UTF-8 &nbsp; LF &nbsp; <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-code-xml"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m18 16 4-4-4-4" />
+  <path d="m6 8-4 4 4 4" />
+  <path d="m14.5 4-5 16" />
+</svg>
+ <i class="lang"></i></span></div></section><div class="veil" aria-hidden="true"></div>
+</section>
+<div class="frame wrap">
+<section id="features">
+<div class="sectionhead"><h2>One workspace, any language</h2><a href="guide/">Editor guide <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-arrow-up-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M7 7h10v10" />
+  <path d="M7 17 17 7" />
+</svg>
+</a></div>
+<div class="stage"><div class="scene">
+<h3>Quick Open</h3><p>Jump between files by typing part of a path.</p>
+<div class="mini projectshot">
+<div class="mhead"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-folder-open"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" />
+</svg>
+ atlas <span><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-git-branch"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <line x1="6" x2="6" y1="3" y2="15" />
+  <circle cx="18" cy="6" r="3" />
+  <circle cx="6" cy="18" r="3" />
+  <path d="M18 9a9 9 0 0 1-9 9" />
+</svg>
+ main</span></div>
+<div class="mrow"><div><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-chevron-down"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m6 9 6 6 6-6" />
+</svg>
+ src<br> &nbsp; <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ server.py<br> &nbsp; <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ routes.ts<br> &nbsp; <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ lib.rs<br> &nbsp; <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ app.sql</div>
+<pre><b>from</b> pathlib <b>import</b> Path
+
+<b>def</b> read(path):
+    data = Path(path)
+    <b>return</b> data.read_text()</pre></div>
+<div class="mpicker"><div><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-search"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <circle cx="11" cy="11" r="8" />
+  <path d="m21 21-4.3-4.3" />
+</svg>
+ &nbsp; <b class="type">routes</b>▏</div><div><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-file-code-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4 22h14a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v4" />
+  <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+  <path d="m5 12-3 3 3 3" />
+  <path d="m9 18 3-3-3-3" />
+</svg>
+ &nbsp; src/<b>routes.ts</b></div></div>
+</div></div>
+<div class="scene">
+<h3>Git diff</h3><p>Review changes without leaving the editor.</p>
+<div class="mini gitshot"><div class="mhead"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-git-branch"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <line x1="6" x2="6" y1="3" y2="15" />
+  <circle cx="18" cy="6" r="3" />
+  <circle cx="6" cy="18" r="3" />
+  <path d="M18 9a9 9 0 0 1-9 9" />
+</svg>
+ Git diff <span>src/routes.ts</span></div>
+<pre>  <b>export async function</b> load() {
+<del>−   const retries = 0</del><ins>+   const retries = 3</ins>    return fetchData(retries)
+  }</pre></div></div>
+<div class="scene">
+<h3>Terminal</h3><p>Run tests with your own toolchain.</p>
+<div class="mini termshot"><div class="mhead"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-terminal"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <polyline points="4 17 10 11 4 5" />
+  <line x1="12" x2="20" y1="19" y2="19" />
+</svg>
+ Terminal <span>atlas</span></div>
+<pre><b>~/atlas</b> &nbsp; main
+$ <span class="type">python3 -m unittest</span>
+<span class="output">...
+Ran 3 tests
+
+<b>OK</b>
+$ ▏</span></pre></div></div>
+<div class="scene">
+<h3>Settings</h3><p>Choose your theme, accent and type size.</p>
+<div class="mini prefshot"><div class="mhead"><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-settings-2"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 7h-9" />
+  <path d="M14 17H5" />
+  <circle cx="17" cy="17" r="3" />
+  <circle cx="7" cy="7" r="3" />
+</svg>
+ Preferences</div><div>Theme <span>Blood</span></div><div>Accent <span class="swatches"></span></div><div>Font size <span>14 px</span></div><div>Line numbers <span>On</span></div></div>
+</div></div></section>
+<section id="inside" class="inside">
+<div class="cutaway"><svg class="stack" viewBox="0 0 748 776" role="img" aria-label="Keyboard events, the editable text buffer and background jobs on three separate layers">
+<defs>
+<linearGradient id="alloy" x2="1" y2="1"><stop stop-color="#50121e"/><stop offset=".35" stop-color="#200e17"/><stop offset=".68" stop-color="#100a10"/><stop offset="1" stop-color="#6f0e22"/></linearGradient>
+<linearGradient id="edge"><stop stop-color="#861327"/><stop offset=".56" stop-color="#3b0913"/><stop offset=".57" stop-color="#ff3e54"/><stop offset=".58" stop-color="#800d24"/><stop offset="1" stop-color="#340a19"/></linearGradient>
+<linearGradient id="cap" x2=".2" y2="1"><stop stop-color="#81303b"/><stop offset="1" stop-color="#310e19"/></linearGradient>
+<pattern id="mesh" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 10V0H10" fill="none" stroke="#ff919b" stroke-opacity=".2" stroke-width=".55"/></pattern>
+<g id="deck"><path d="M-200 90v14l300 135 200-90v-14l-200 90Z" fill="url(#edge)" stroke="#fb5569"/><path d="M-200 100l300 135 200-90" fill="none" stroke="#ffa3b2" opacity=".4"/>
+<g transform="matrix(1 .45 -1 .45 0 0)">
+<rect width="300" height="200" fill="url(#alloy)" stroke="#ff6474" stroke-width="2"/>
+<rect x="5" y="5" width="290" height="190" fill="url(#mesh)" stroke="#b43047"/>
+<path d="M8 10h5m-2-2v5M286 10h5m-2-2v5M8 190h5m-2-2v5M286 190h5m-2-2v5" stroke="#ffb6bd"/>
+</g></g>
+<g id="processor">
+<rect x="102" y="52" width="96" height="96" fill="#130a0d" stroke="#c44252"/>
+<rect x="110" y="60" width="80" height="80" fill="url(#cap)" stroke="#ffb0b0"/>
+<rect x="116" y="66" width="68" height="68" fill="#260918" stroke="#ff5567"/>
+<path d="M150 77l20 26h-40ZM131 106h38l-4 6h-30ZM138 115h24l-5 5h-14Z" fill="#ff3049"/></g>
+</defs>
+<g stroke="#d75c6e" stroke-dasharray="3 6" opacity=".65"><path d="M264 20v492M64 110v492M564 155v492M364 245v492"/></g><g transform='translate(264 512)'><g class='plate p0'><use href='#deck'/><g transform='matrix(1 .45 -1 .45 0 0)' font-family='Plex,monospace'><path d='M111 53V35l-14-14M111 147v16l14 14M102 61 H79l-17-17H20M198 61 H223l17 17H280' fill='none' stroke='#ff6776' stroke-width='1.1'/><path d='M111 47v9M111 144v9M96 61 h9M195 61 h9' stroke='#ffc3c5' stroke-width='3'/><path d='M118 53V35l-14-14M118 147v16l14 14M102 68 H85l-17-17H20M198 68 H217l17 17H280' fill='none' stroke='#a02f47' stroke-width='1.1'/><path d='M118 47v9M118 144v9M96 68 h9M195 68 h9' stroke='#ffc3c5' stroke-width='3'/><path d='M125 53V35l-14-14M125 147v16l14 14M102 75 H91l-17-17H20M198 75 H211l17 17H280' fill='none' stroke='#a02f47' stroke-width='1.1'/><path d='M125 47v9M125 144v9M96 75 h9M195 75 h9' stroke='#ffc3c5' stroke-width='3'/><path d='M132 53V35l-14-14M132 147v16l14 14M102 82 H97l-17-17H20M198 82 H205l17 17H280' fill='none' stroke='#ff6776' stroke-width='1.1'/><path d='M132 47v9M132 144v9M96 82 h9M195 82 h9' stroke='#ffc3c5' stroke-width='3'/><path d='M139 53V35l-14-14M139 147v16l14 14M102 89 H79l-17-17H20M198 89 H223l17 17H280' fill='none' stroke='#a02f47' stroke-width='1.1'/><path d='M139 47v9M139 144v9M96 89 h9M195 89 h9' stroke='#ffc3c5' stroke-width='3'/><path d='M146 53V35l-14-14M146 147v16l14 14M102 96 H85l-17-17H20M198 96 H217l17 17H280' fill='none' stroke='#a02f47' stroke-width='1.1'/><path d='M146 47v9M146 144v9M96 96 h9M195 96 h9' stroke='#ffc3c5' stroke-width='3'/><path d='M153 53V35l-14-14M153 147v16l14 14M102 103 H91l-17-17H20M198 103 H211l17 17H280' fill='none' stroke='#ff6776' stroke-width='1.1'/><path d='M153 47v9M153 144v9M96 103 h9M195 103 h9' stroke='#ffc3c5' stroke-width='3'/><path d='M160 53V35l-14-14M160 147v16l14 14M102 110 H97l-17-17H20M198 110 H205l17 17H280' fill='none' stroke='#a02f47' stroke-width='1.1'/><path d='M160 47v9M160 144v9M96 110 h9M195 110 h9' stroke='#ffc3c5' stroke-width='3'/><path d='M167 53V35l-14-14M167 147v16l14 14M102 117 H79l-17-17H20M198 117 H223l17 17H280' fill='none' stroke='#a02f47' stroke-width='1.1'/><path d='M167 47v9M167 144v9M96 117 h9M195 117 h9' stroke='#ffc3c5' stroke-width='3'/><path d='M174 53V35l-14-14M174 147v16l14 14M102 124 H85l-17-17H20M198 124 H217l17 17H280' fill='none' stroke='#ff6776' stroke-width='1.1'/><path d='M174 47v9M174 144v9M96 124 h9M195 124 h9' stroke='#ffc3c5' stroke-width='3'/><path d='M181 53V35l-14-14M181 147v16l14 14M102 131 H91l-17-17H20M198 131 H211l17 17H280' fill='none' stroke='#a02f47' stroke-width='1.1'/><path d='M181 47v9M181 144v9M96 131 h9M195 131 h9' stroke='#ffc3c5' stroke-width='3'/><path d='M188 53V35l-14-14M188 147v16l14 14M102 138 H97l-17-17H20M198 138 H205l17 17H280' fill='none' stroke='#a02f47' stroke-width='1.1'/><path d='M188 47v9M188 144v9M96 138 h9M195 138 h9' stroke='#ffc3c5' stroke-width='3'/><use href='#processor'/><g transform='translate(24 21)'><rect width='22' height='16' fill='#280f17' stroke='#ff6d81'/><path d='M3 5h15M3 11h15' stroke='#ffc4ce'/></g><g transform='translate(137 21)'><rect width='22' height='16' fill='#280f17' stroke='#ff6d81'/><path d='M3 5h15M3 11h15' stroke='#ffc4ce'/></g><g transform='translate(250 21)'><rect width='22' height='16' fill='#280f17' stroke='#ff6d81'/><path d='M3 5h15M3 11h15' stroke='#ffc4ce'/></g><g transform='translate(24 159)'><rect width='22' height='16' fill='#280f17' stroke='#ff6d81'/><path d='M3 5h15M3 11h15' stroke='#ffc4ce'/></g><g transform='translate(137 159)'><rect width='22' height='16' fill='#280f17' stroke='#ff6d81'/><path d='M3 5h15M3 11h15' stroke='#ffc4ce'/></g><g transform='translate(250 159)'><rect width='22' height='16' fill='#280f17' stroke='#ff6d81'/><path d='M3 5h15M3 11h15' stroke='#ffc4ce'/></g></g><g fill='none' stroke='#ff7285' stroke-width='1.6'><path d='M272 122l47-48h24M273 110l-1 12 12-1'/></g><text x='354' y='55' font-size='14' font-family='Plex,monospace' fill='#ff7083'>03</text><text x='354' y='83' font-size='24' font-family='Plex,monospace' fill='#fff0f2'>Worker</text></g></g><g transform='translate(264 266)'><g class='plate p1'><use href='#deck'/><g transform='matrix(1 .45 -1 .45 0 0)' font-family='Plex,monospace'><rect x='18' y='16' width='264' height='168' stroke='#e04a60' fill='#150b12'/><path d='M18 39H282M46 39V184' stroke='#822736'/><path d='M18 17H121' stroke='#ff4357' stroke-width='3'/><text x='31' y='31' font-size='11' fill='#f7c9cf'>main.py</text><rect x='47' y='104' width='234' height='19' fill='#631225'/><text x='29' y='59' font-size='10' fill='#b4727c'>1</text><text x='55' y='59' xml:space='preserve' font-size='12' fill='#ff667f'>from pathlib import Path</text><text x='29' y='78' font-size='10' fill='#b4727c'>2</text><text x='55' y='78' xml:space='preserve' font-size='12' fill='#f3c4c6'></text><text x='29' y='97' font-size='10' fill='#b4727c'>3</text><text x='55' y='97' xml:space='preserve' font-size='12' fill='#ff667f'>def read(path):</text><text x='29' y='116' font-size='10' fill='#b4727c'>4</text><text x='55' y='116' xml:space='preserve' font-size='12' fill='#f3c4c6'>    data = Path(path)</text><text x='29' y='135' font-size='10' fill='#b4727c'>5</text><text x='55' y='135' xml:space='preserve' font-size='12' fill='#f3c4c6'>    return data.read_text()</text><text x='29' y='154' font-size='10' fill='#b4727c'>6</text><text x='55' y='154' xml:space='preserve' font-size='12' fill='#f3c4c6'></text><text x='29' y='173' font-size='10' fill='#b4727c'>7</text><text x='55' y='173' xml:space='preserve' font-size='12' fill='#f3c4c6'>print(read('app.py'))</text><path d='M208 106v15' stroke='#ff2441' stroke-width='3'/><path d='M271 55v50' stroke='#7b303d' stroke-width='5'/></g><g fill='none' stroke='#ff7285' stroke-width='1.6'><path d='M272 122l47-48h24M273 110l-1 12 12-1'/></g><text x='354' y='55' font-size='14' font-family='Plex,monospace' fill='#ff7083'>02</text><text x='354' y='83' font-size='24' font-family='Plex,monospace' fill='#fff0f2'>Buffer</text></g></g><g transform='translate(264 20)'><g class='plate p2'><use href='#deck'/><g transform='matrix(1 .45 -1 .45 0 0)' font-family='Plex,monospace'><rect x='17' y='18' width='266' height='163' stroke='#c2414d' fill='#13090c'/><g transform='translate(23 27)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>1</text></g><g transform='translate(44 27)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>2</text></g><g transform='translate(65 27)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>3</text></g><g transform='translate(86 27)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>4</text></g><g transform='translate(107 27)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>5</text></g><g transform='translate(128 27)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>6</text></g><g transform='translate(149 27)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>7</text></g><g transform='translate(170 27)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>8</text></g><g transform='translate(191 27)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>9</text></g><g transform='translate(212 27)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>0</text></g><g transform='translate(233 27)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>-</text></g><g transform='translate(254 27)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>+</text></g><g transform='translate(29 57)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>Q</text></g><g transform='translate(50 57)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>W</text></g><g transform='translate(71 57)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>E</text></g><g transform='translate(92 57)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>R</text></g><g transform='translate(113 57)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>T</text></g><g transform='translate(134 57)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>Y</text></g><g transform='translate(155 57)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>U</text></g><g transform='translate(176 57)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>I</text></g><g transform='translate(197 57)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>O</text></g><g transform='translate(218 57)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>P</text></g><g transform='translate(239 57)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>[</text></g><g transform='translate(260 57)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>]</text></g><g transform='translate(35 87)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>A</text></g><g transform='translate(56 87)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>S</text></g><g transform='translate(77 87)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>D</text></g><g transform='translate(98 87)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>F</text></g><g transform='translate(119 87)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>G</text></g><g transform='translate(140 87)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>H</text></g><g transform='translate(161 87)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>J</text></g><g transform='translate(182 87)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>K</text></g><g transform='translate(203 87)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>L</text></g><g transform='translate(224 87)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>:</text></g><g transform='translate(245 87)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>↵</text></g><g transform='translate(41 117)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>Z</text></g><g transform='translate(62 117)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='#f42343' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>X</text></g><g transform='translate(83 117)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>C</text></g><g transform='translate(104 117)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>V</text></g><g transform='translate(125 117)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>B</text></g><g transform='translate(146 117)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>N</text></g><g transform='translate(167 117)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>M</text></g><g transform='translate(188 117)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>,</text></g><g transform='translate(209 117)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>.</text></g><g transform='translate(230 117)'><path d='M0 0H18V23L22 27H4L0 23Z' fill='#631625' stroke='#ac3040'/><rect width='18' height='23' fill='url(#cap)' stroke='#ff6a7c' stroke-width='.75'/><text x='9' y='15' fill='#ffeded' font-size='10' text-anchor='middle'>/</text></g><g fill='url(#cap)' stroke='#ff6172'><rect x='34' y='147' width='29' height='22'/><rect x='68' y='147' width='26' height='22'/><rect x='99' y='147' width='111' height='22'/><rect x='215' y='147' width='26' height='22'/><rect x='246' y='147' width='25' height='22'/></g><path d='M138 161h34' stroke='#ffbcbc'/></g><g fill='none' stroke='#ff7285' stroke-width='1.6'><path d='M272 122l47-48h24M273 110l-1 12 12-1'/></g><text x='354' y='55' font-size='14' font-family='Plex,monospace' fill='#ff7083'>01</text><text x='354' y='83' font-size='24' font-family='Plex,monospace' fill='#fff0f2'>Input</text></g></g></svg></div>
+<div class="explain"><h2>Inside the editor</h2>
+<article><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-keyboard"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M10 8h.01" />
+  <path d="M12 12h.01" />
+  <path d="M14 8h.01" />
+  <path d="M16 12h.01" />
+  <path d="M18 8h.01" />
+  <path d="M6 8h.01" />
+  <path d="M7 16h10" />
+  <path d="M8 12h.01" />
+  <rect width="20" height="16" x="2" y="4" rx="2" />
+</svg>
+<h3>Input</h3><p>The native window takes keyboard, pointer and composition events. The editor redraws the visible lines as you work.</p></article>
+<article><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-layers"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
+  <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
+  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
+</svg>
+<h3>Text buffer</h3><p>Lines on either side of the editing position live in two stacks. Undo records changes, while the lexer keeps checkpoints every 32 lines.</p></article>
+<article><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-cpu"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="16" height="16" x="4" y="4" rx="2" />
+  <rect width="6" height="6" x="9" y="9" rx="1" />
+  <path d="M15 2v2" />
+  <path d="M15 20v2" />
+  <path d="M2 15h2" />
+  <path d="M2 9h2" />
+  <path d="M20 15h2" />
+  <path d="M20 9h2" />
+  <path d="M9 2v2" />
+  <path d="M9 20v2" />
+</svg>
+<h3>Background worker</h3><p>File reads, search and compiler tasks run off the UI thread. Between jobs the worker builds compact filters to skip files that cannot match a query.</p></article></div>
+</section>
+<section id="bench"><div class="sectionhead"><h2>Benchmark highlights</h2><a href="report/">Full report <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-arrow-up-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M7 7h10v10" />
+  <path d="M7 17 17 7" />
+</svg>
+</a></div>
+<div class="plots"><div class='bench-bar'><div class='legend' aria-label='Editors'><span><i class='sw0'></i>Bloodcode</span><span><i class='sw1'></i>Zed</span><span><i class='sw2'></i>VS Code</span><span class='leg-cap'><i class='swcap'></i>Above Bloodcode</span></div></div><div class='plotsgrid'><div class='chart'><div class='col-head'><div class='metric'><h3>Returning launch</h3><small>ms · ↓ Lower</small></div><p>Time to the first window on return</p></div><div class='col-plot'><span class='datum' style='bottom:48.75%' aria-hidden='true'></span><div class='delta' style='bottom:48.75%'><span class='pct'>46%<i>↘</i></span><small>vs Zed</small></div><div class='col-bar'><i class='vfill hero-fill' style='height:48.75%;background:#e31c35'></i><span class='vval inside' style='bottom:48.75%'>312.00</span></div><div class='col-bar'><i class='vfill' style='height:90.64%;background:linear-gradient(to top,#781e2c 0%,#781e2c 53.78%,#b8283e 53.78%,#b8283e 100%)'></i><span class='vval inside' style='bottom:90.64%'>580.14</span></div><div class='col-bar'><i class='vfill' style='height:100.00%;background:linear-gradient(to top,#3d1c24 0%,#3d1c24 48.75%,#6a2a39 48.75%,#6a2a39 100%)'></i><span class='vval inside' style='bottom:100.00%'>640.05</span></div></div><div class='col-labels'><span class='lbl-0'>Bloodcode</span><span class='lbl-1'>Zed</span><span class='lbl-2'>VS Code</span></div></div><div class='chart'><div class='col-head'><div class='metric'><h3>Memory footprint</h3><small>MiB · ↓ Lower</small></div><p>Process footprint after eight seconds</p></div><div class='col-plot'><span class='datum' style='bottom:5.83%' aria-hidden='true'></span><div class='delta lift' style='bottom:5.83%'><span class='pct'>49%<i>↘</i></span><small>vs Zed</small></div><div class='col-bar'><i class='vfill hero-fill' style='height:5.83%;background:#e31c35'></i><span class='vval above' style='bottom:5.83%'>82.14</span></div><div class='col-bar'><i class='vfill' style='height:11.35%;background:linear-gradient(to top,#781e2c 0%,#781e2c 51.39%,#b8283e 51.39%,#b8283e 100%)'></i><span class='vval above' style='bottom:11.35%'>159.85</span></div><div class='col-bar'><i class='vfill' style='height:100.00%;background:linear-gradient(to top,#3d1c24 0%,#3d1c24 5.83%,#6a2a39 5.83%,#6a2a39 100%)'></i><span class='vval inside' style='bottom:100.00%'>1408.20</span></div></div><div class='col-labels'><span class='lbl-0'>Bloodcode</span><span class='lbl-1'>Zed</span><span class='lbl-2'>VS Code</span></div></div><div class='chart'><div class='col-head'><div class='metric'><h3>First launch</h3><small>ms · ↓ Lower</small></div><p>One initial launch per editor</p></div><div class='col-plot'><span class='datum' style='bottom:28.88%' aria-hidden='true'></span><div class='delta' style='bottom:28.88%'><span class='pct'>70%<i>↘</i></span><small>vs Zed</small></div><div class='col-bar'><i class='vfill hero-fill' style='height:28.88%;background:#e31c35'></i><span class='vval inside' style='bottom:28.88%'>293.82</span></div><div class='col-bar'><i class='vfill' style='height:96.65%;background:linear-gradient(to top,#781e2c 0%,#781e2c 29.88%,#b8283e 29.88%,#b8283e 100%)'></i><span class='vval inside' style='bottom:96.65%'>983.20</span></div><div class='col-bar'><i class='vfill' style='height:100.00%;background:linear-gradient(to top,#3d1c24 0%,#3d1c24 28.88%,#6a2a39 28.88%,#6a2a39 100%)'></i><span class='vval inside' style='bottom:100.00%'>1017.33</span></div></div><div class='col-labels'><span class='lbl-0'>Bloodcode</span><span class='lbl-1'>Zed</span><span class='lbl-2'>VS Code</span></div></div><div class='chart'><div class='col-head'><div class='metric'><h3>CPU time</h3><small>s · ↓ Lower</small></div><p>Total CPU time over eight seconds</p></div><div class='col-plot'><span class='datum' style='bottom:2.98%' aria-hidden='true'></span><div class='delta lift' style='bottom:2.98%'><span class='pct'>79%<i>↘</i></span><small>vs Zed</small></div><div class='col-bar'><i class='vfill hero-fill' style='height:2.98%;background:#e31c35'></i><span class='vval above' style='bottom:2.98%'>0.38</span></div><div class='col-bar'><i class='vfill' style='height:14.36%;background:linear-gradient(to top,#781e2c 0%,#781e2c 20.77%,#b8283e 20.77%,#b8283e 100%)'></i><span class='vval above' style='bottom:14.36%'>1.83</span></div><div class='col-bar'><i class='vfill' style='height:100.00%;background:linear-gradient(to top,#3d1c24 0%,#3d1c24 2.98%,#6a2a39 2.98%,#6a2a39 100%)'></i><span class='vval inside' style='bottom:100.00%'>12.74</span></div></div><div class='col-labels'><span class='lbl-0'>Bloodcode</span><span class='lbl-1'>Zed</span><span class='lbl-2'>VS Code</span></div></div><div class='chart'><div class='col-head'><div class='metric'><h3>Resident memory</h3><small>MiB · ↓ Lower</small></div><p>Includes shared pages</p></div><div class='col-plot'><span class='datum' style='bottom:6.07%' aria-hidden='true'></span><div class='delta lift' style='bottom:6.07%'><span class='pct'>53%<i>↘</i></span><small>vs Zed</small></div><div class='col-bar'><i class='vfill hero-fill' style='height:6.07%;background:#e31c35'></i><span class='vval above' style='bottom:6.07%'>91.97</span></div><div class='col-bar'><i class='vfill' style='height:13.01%;background:linear-gradient(to top,#781e2c 0%,#781e2c 46.68%,#b8283e 46.68%,#b8283e 100%)'></i><span class='vval above' style='bottom:13.01%'>197.03</span></div><div class='col-bar'><i class='vfill' style='height:100.00%;background:linear-gradient(to top,#3d1c24 0%,#3d1c24 6.07%,#6a2a39 6.07%,#6a2a39 100%)'></i><span class='vval inside' style='bottom:100.00%'>1514.19</span></div></div><div class='col-labels'><span class='lbl-0'>Bloodcode</span><span class='lbl-1'>Zed</span><span class='lbl-2'>VS Code</span></div></div><div class='chart'><div class='col-head'><div class='metric'><h3>Idle wakeups</h3><small>events · ↓ Lower</small></div><p>Process tree over eight seconds</p></div><div class='col-plot'><span class='datum' style='bottom:1.89%' aria-hidden='true'></span><div class='delta lift' style='bottom:1.89%'><span class='pct'>92%<i>↘</i></span><small>vs VS Code</small></div><div class='col-bar'><i class='vfill hero-fill' style='height:1.89%;background:#e31c35'></i><span class='vval above' style='bottom:1.89%'>7.00</span></div><div class='col-bar'><i class='vfill' style='height:100.00%;background:linear-gradient(to top,#781e2c 0%,#781e2c 1.89%,#b8283e 1.89%,#b8283e 100%)'></i><span class='vval inside' style='bottom:100.00%'>371.00</span></div><div class='col-bar'><i class='vfill' style='height:23.18%;background:linear-gradient(to top,#3d1c24 0%,#3d1c24 8.14%,#6a2a39 8.14%,#6a2a39 100%)'></i><span class='vval inside' style='bottom:23.18%'>86.00</span></div></div><div class='col-labels'><span class='lbl-0'>Bloodcode</span><span class='lbl-1'>Zed</span><span class='lbl-2'>VS Code</span></div></div><div class='chart'><div class='col-head'><div class='metric'><h3>Typing latency · p95</h3><small>ms · ↓ Lower</small></div><p>95th percentile across 60 insertions</p></div><div class='col-plot'><span class='datum' style='bottom:59.45%' aria-hidden='true'></span><div class='delta' style='bottom:59.45%'><span class='pct'>2%<i>↘</i></span><small>vs VS Code</small></div><div class='col-bar'><i class='vfill hero-fill' style='height:59.45%;background:#e31c35'></i><span class='vval inside' style='bottom:59.45%'>20.79</span></div><div class='col-bar'><i class='vfill' style='height:100.00%;background:linear-gradient(to top,#781e2c 0%,#781e2c 59.45%,#b8283e 59.45%,#b8283e 100%)'></i><span class='vval inside' style='bottom:100.00%'>34.97</span></div><div class='col-bar'><i class='vfill' style='height:60.68%;background:linear-gradient(to top,#3d1c24 0%,#3d1c24 97.97%,#6a2a39 97.97%,#6a2a39 100%)'></i><span class='vval inside' style='bottom:60.68%'>21.22</span></div></div><div class='col-labels'><span class='lbl-0'>Bloodcode</span><span class='lbl-1'>Zed</span><span class='lbl-2'>VS Code</span></div></div><div class='chart'><div class='col-head'><div class='metric'><h3>Frame gap · p95</h3><small>ms · ↓ Lower</small></div><p>95th percentile between visible updates</p></div><div class='col-plot'><span class='datum' style='bottom:51.79%' aria-hidden='true'></span><div class='delta' style='bottom:51.79%'><span class='pct'>4%<i>↘</i></span><small>vs VS Code</small></div><div class='col-bar'><i class='vfill hero-fill' style='height:51.79%;background:#e31c35'></i><span class='vval inside' style='bottom:51.79%'>18.63</span></div><div class='col-bar'><i class='vfill' style='height:100.00%;background:linear-gradient(to top,#781e2c 0%,#781e2c 51.79%,#b8283e 51.79%,#b8283e 100%)'></i><span class='vval inside' style='bottom:100.00%'>35.97</span></div><div class='col-bar'><i class='vfill' style='height:53.99%;background:linear-gradient(to top,#3d1c24 0%,#3d1c24 95.93%,#6a2a39 95.93%,#6a2a39 100%)'></i><span class='vval inside' style='bottom:53.99%'>19.42</span></div></div><div class='col-labels'><span class='lbl-0'>Bloodcode</span><span class='lbl-1'>Zed</span><span class='lbl-2'>VS Code</span></div></div></div></div></section>
+<section class="build" id="build"><div><h2>Get Bloodcode</h2>
+<a class="download" href="downloads/Bloodcode-macos-arm64.dmg" download><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-arrow-down"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 5v14" />
+  <path d="m19 12-7 7-7-7" />
+</svg>
+ macOS · Apple Silicon · DMG · 1.7 MiB</a>
+<a class="download" href="downloads/Bloodcode-linux-arm64.tar.gz" download><!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-arrow-down"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 5v14" />
+  <path d="m19 12-7 7-7-7" />
+</svg>
+ Linux · ARM64 · TAR.GZ · 4.3 MiB</a>
+<p>Developer preview. The macOS DMG is ad hoc signed and not notarized yet.</p>
+<div class="install-links"><a href="platforms/">Platform guide <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-arrow-up-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M7 7h10v10" />
+  <path d="M7 17 17 7" />
+</svg>
+</a><a href="downloads/SHA256SUMS.txt">Checksums <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-arrow-up-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M7 7h10v10" />
+  <path d="M7 17 17 7" />
+</svg>
+</a><a href="report/#installation-size">Installation sizes <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-arrow-up-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M7 7h10v10" />
+  <path d="M7 17 17 7" />
+</svg>
+</a></div></div>
+<div class="install"><h3>Opening on macOS</h3><p>If Gatekeeper says Apple could not verify the preview DMG, open <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong> — or run these commands in Terminal:</p>
+<pre>xattr -dr com.apple.quarantine ~/Downloads/Bloodcode-macos-arm64.dmg</pre>
+<p class="install-note">After dragging <strong>Bloodcode.app</strong> to Applications:</p>
+<pre>xattr -dr com.apple.quarantine /Applications/Bloodcode.app
+open /Applications/Bloodcode.app</pre></div></section>
+<section id="faq"><h2>FAQ</h2><div>
+<details><summary>Which languages can I use? <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-plus"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M5 12h14" />
+  <path d="M12 5v14" />
+</svg>
+</summary><p>Create a project with ⌘⇧N or Ctrl+Shift+N. Edit UTF-8 source in any language and run your toolchain in the terminal. Built-in compiler commands target Blood. Optional language servers support C, C++, Rust, Go, Python, JavaScript, TypeScript and Swift.</p></details>
+<details><summary>What can I do with this preview? <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-plus"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M5 12h14" />
+  <path d="M12 5v14" />
+</svg>
+</summary><p>Open a folder, edit multiple tabs, search across files, run the Blood compiler and navigate diagnostics. A terminal and read-only Git views are built in.</p></details>
+<details><summary>Can I change the editor appearance? <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-plus"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M5 12h14" />
+  <path d="M12 5v14" />
+</svg>
+</summary><p>Use ⌘, or Ctrl, to open Settings. Choose the Blood or light theme, adjust the accent, change fonts or hide line numbers and the sidebar.</p></details>
+<details><summary>Does it run VS Code extensions? <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-plus"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M5 12h14" />
+  <path d="M12 5v14" />
+</svg>
+</summary><p>There is no extension host. Bloodcode talks directly to the Blood language server and clangd. Language tools run on request in trusted workspaces.</p></details>
+<details><summary>How were the results measured? <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-plus"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M5 12h14" />
+  <path d="M12 5v14" />
+</svg>
+</summary><p>The <a href="report/">test report</a> includes workloads, sample counts, limitations and raw measurements for each editor.</p></details>
+<details><summary>What happens when I open a project? <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-plus"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M5 12h14" />
+  <path d="M12 5v14" />
+</svg>
+</summary><p>The editor reads files locally. See the <a href="security/">security guide</a> for details. Running a build, shell, Git or language server requires workspace approval. Review unfamiliar projects before granting access.</p></details>
+</div></section>
+<footer><a class="brand" href="#top"><svg viewBox="0 0 32 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#ff233e" d="M16 0 31 20H1ZM1 22H31L28 27H4ZM6 29H26L21 33H11Z"/></svg> Bloodcode</a><a href="data/">Raw data <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-arrow-up-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M7 7h10v10" />
+  <path d="M7 17 17 7" />
+</svg>
+</a><a href="https://github.com/itzsouravkumar/bloodcode">GitHub <!-- @license lucide-static v0.468.0 - ISC -->
+<svg
+  class="lucide lucide-arrow-up-right"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M7 7h10v10" />
+  <path d="M7 17 17 7" />
+</svg>
+</a></footer>
+</div></main></body></html>

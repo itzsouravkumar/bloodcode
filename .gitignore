@@ -1,0 +1,6 @@
+.toolchain/
+build/
+.DS_Store
+.blood/
+*.dSYM/
+docs/preview.html

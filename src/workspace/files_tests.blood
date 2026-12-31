@@ -1,0 +1,243 @@
+namespace bloodcode
+
+// Portable MemFs wrappers used only by tests; production uses the
+// unsorted std.os.list_dir fast paths in files.blood.
+fn Project.visit(mut tree: Project, root: str, depth: u64) needs { std.sys.Fs } {
+    if depth > 16 { tree.truncated = true; return }
+    let list = std.sys.Fs.list(root) catch { std.sys.IoError { .. } => { tree.unreadable += 1; return } }
+    for directory in [true, false] {
+        for item in list {
+            if tree.entries.len() >= MAX_ITEMS { tree.truncated = true; return }
+            if ignored(item.name) { continue }
+            if directory && !(item.kind is .Dir) { continue }
+            if !directory && !(item.kind is .File) { continue }
+            let path = std.path.join(root, item.name)
+            let expanded = depth == 0 && (item.name == "src" || item.name == "app")
+            tree.entries.push(Entry { path: path.clone(), name: item.name.clone(), level: depth, folder: directory, expanded })
+            if directory { tree.visit(path, depth + 1) }
+        }
+    }
+}
+
+fn Project.scan(path: str) -> Project needs { std.sys.Fs } {
+    let project = Project { root: path.clone() }
+    project.visit(path, 0)
+    project.filter()
+    move project
+}
+
+fn search_project(root: str, query: str) -> Vec<Hit> needs { std.sys.Fs } {
+    search_tree(root, query, SearchIndex {}, Project.scan(root))
+}
+
+fn search_indexed(root: str, query: str, index: SearchIndex) -> Vec<Hit> needs { std.sys.Fs } {
+    search_tree(root, query, index, Project.scan(root))
+}
+
+test "projects can start without a Blood manifest or source file" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/project/src")?
+        assert Project.scan("/project").start_file().is_empty()
+        std.sys.write_text("/project/src/app.py","print(42)\n")?
+        let entry = Project.scan("/project").start_file()
+        assert entry == "/project/src/app.py"
+        assert syntax_name(entry) == "python"
+        assert syntax_name("client.ts") == "typescript"
+        assert syntax_name("notes.unknown") == "text"
+        assert syntax_name("") == "text"
+    }
+}
+
+test "sparse search skips blank lines and reports visual columns once per line" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/ws")?
+        std.sys.write_text("/ws/test.txt", "hit hit\r\n\r\nx\n\t🙌hit\nhit")?
+        let hits = search_project("/ws", "hit")
+        assert hits.len() == 3
+        assert hits[0].row == 0 && hits[0].col == 0
+        assert hits[1].row == 3 && hits[1].col == 6
+        assert hits[2].row == 4 && hits[2].col == 0
+        assert search_project("/ws", "nothing").is_empty()
+        assert search_project("/ws", "x\n").is_empty()
+        std.sys.write_text("/ws/test.txt", std.text.repeat("hit\n", 500))?
+        assert search_project("/ws", "hit").len() == 200
+    }
+}
+
+test "scanning filtering searching and saving with external changes" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/ws/src")?
+        std.sys.Fs.make_dir_all("/ws/.git")?
+        std.sys.write_text("/ws/.git/ignored", "hello")?
+        let path = "/ws/src/main.blood"
+        std.sys.write_text(path, "hello\nworld\n")?
+        let project = Project.scan("/ws")
+        assert project.entries.len() == 2
+        assert project.start_file() == path
+        let hits = search_project("/ws", "world")
+        assert hits.len() == 1
+        assert hits[0].row == 1
+        let .Some(doc) = open_source(path) else { assert false; return }
+        let req = Save { tab: 0, revision: 1, path: path.clone(), expected: doc.stamp, text: "old" }
+        std.sys.write_text(path, "external")?
+        assert persist(req).is_none()
+        assert std.sys.Fs.read_text(path)? == "external"
+        req.expected = .Some(std.sys.Fs.stat(path)?)
+        assert persist(req).is_some()
+        assert std.sys.Fs.read_text(path)? == "old"
+    }
+}
+
+test "a completed save only marks that revision clean" {
+    let s = State.new("blood")
+    s.tabs[0].edit.insert("hello")
+    let rev = s.tabs[0].edit.revision
+    s.tabs[0].edit.insert(" world")
+    provide { std.sys.MemFs } {
+        std.sys.write_text("/sample", "hello")?
+        s.receive(.Written(0, rev, "/sample", .Some(std.sys.Fs.stat("/sample")?)))
+    }
+    assert s.tabs[0].edit.dirty()
+    s.tabs[0].edit.undo()
+    assert !s.tabs[0].edit.dirty()
+}
+
+test "compiler output handles spaces and colons in paths" {
+    let .Some(hit) = location("/src", " --> a b:c/main.blood:3:5") else { assert false; return }
+    assert hit.path == "/src/a b:c/main.blood"
+    assert hit.row == 2 && hit.col == 4
+    assert location("/src", "status").is_none()
+}
+
+test "LSP frame boundaries count bytes and positions count UTF-16" {
+    let raw = std.bytes.Bytes.new()
+    let packet = message("a🙌b")
+    let offset: u64 = 0
+    raw.push_str(packet[0..(packet.len() - 1)])
+    assert next_packet(raw, mut offset).is_none()
+    raw.push_str("b")
+    raw.push_str(message("second"))
+    assert (next_packet(raw, mut offset) ?? "") == "a🙌b"
+    assert (next_packet(raw, mut offset) ?? "") == "second"
+    assert utf16_to_cells("a🙌b", 3) == 3
+}
+
+test "a single file opens its nearest project and ignores binary data" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/ws/tool/src")?
+        std.sys.Fs.make_dir_all("/ws/.git")?
+        std.sys.write_text("/ws/tool/Cargo.toml", "")?
+        std.sys.write_text("/ws/tool/src/main.rs", "fn main() {}")?
+        std.sys.write_text("/ws/tool/data", "ab\0cd")?
+        assert project_for_file("/ws/tool/src/main.rs") == "/ws/tool"
+        assert project_for_file("/ws/a.blood") == "/ws"
+        assert open_source("/ws/tool/data").is_none()
+        assert read_source("/ws/tool/src/main.rs", 3).is_none()
+        assert syntax_name("/ws/tool/src/main.rs") == "rust"
+    }
+}
+
+test "navigation reuses open tabs and keeps unsaved work" {
+    let s = State.new("blood")
+    s.add(Document.new("/one", "original"))
+    s.tabs[0].edit.insert("new ")
+    s.add(Document.new("/two", "second"))
+    s.jump(Hit { path: "/one", label: "target", col: 4 })
+    assert s.active == 0 && s.tabs.len() == 2 && s.pending.is_empty()
+    assert s.tabs[0].edit.data.text() == "new original"
+    assert s.tabs[0].edit.sel.head.col == 4
+    s.active = 1
+    s.close_tab()
+    assert s.active == 0 && s.tabs[0].edit.dirty()
+}
+
+test "completion keeps local words and ignores stale language server suggestions" {
+    let s = State.new("blood")
+    s.add(Document.new("/a.c", "answer\nans"))
+    s.tabs[0].edit.goto(1, 3)
+    let here = s.tabs[0].edit.sel.head
+    s.prompt(.Complete)
+    assert s.choices[0].label == "answer"
+    let report = Report { title: "c", rows: [Hit { path: "", label: "answer_new" }] }
+    s.receive(.Suggestions("/a.c", 9, here, report.clone()))
+    assert s.choices.len() == 1
+    s.receive(.Suggestions("/a.c", 0, here, move report))
+    assert s.choices.len() == 2 && s.choices[0].label == "answer_new"
+}
+
+test "tool trust is session scoped and cannot cross project boundaries" {
+    let s = State.new("blood")
+    s.receive(.Listed(Project { root: "/work" }))
+    s.add(Document.new("/work/main.blood", "namespace main"))
+    assert !s.trusts_project()
+    s.inspect("definition")
+    assert s.pending.is_empty()
+    assert needs_tools("Terminal") && needs_tools("Git · Diff") && needs_tools("LSP · Hover") && needs_tools("Blood · Test")
+    assert !needs_tools("Find") && !needs_tools("Open folder")
+    s.trusted = "/work"
+    assert s.under_root("/work/main.blood")
+    assert !s.under_root("/work-copy/main.blood") && !s.under_root("/work/../other/main.blood")
+    s.inspect("definition")
+    assert !s.pending.is_empty()
+    s.receive(.Listed(Project { root: "/other" }))
+    assert !s.trusts_project()
+    s.receive(.Output(Report { title: "old definition", jump: true, rows: [Hit { path: "/work/old.blood" }] }))
+    assert s.pending.len() == 1
+}
+
+test "terminal paste blocks control characters" {
+    assert safe_terminal_paste("echo 🙌")
+    assert !safe_terminal_paste("one\ntwo")
+    assert !safe_terminal_paste("\x03")
+    assert !safe_terminal_paste("\x1b[A")
+    assert !safe_terminal_paste("hello\x7f")
+}
+
+test "workspace search and reads skip symlinks and invalid UTF-8" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/test")?
+        std.sys.write_text("/outside", "private")?
+        std.sys.Fs.symlink("/outside", "/test/pointer")?
+        assert open_source("/test/pointer").is_none()
+        assert search_project("/test", "private").is_empty()
+        let malformed: Vec<u8> = [255u8, 254u8]
+        std.sys.Fs.write("/test/data", malformed)?
+        assert open_source("/test/data").is_none()
+    }
+}
+
+test "quick open ignores root prefix and folds ASCII in a nested Unicode path" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/hiddenroot/测试")?
+        std.sys.write_text("/hiddenroot/测试/Sample.py","")?
+        let s = State.new("")
+        s.project = Project.scan("/hiddenroot")
+        s.prompt(.Files)
+        s.input = "测试/sAmPle"
+        s.choices_for()
+        assert s.choices.len() == 1 && s.choices[0].label == "测试/Sample.py"
+        s.input = "hiddenroot"
+        s.choices_for()
+        assert s.choices.is_empty()
+    }
+}
+
+test "reused syntax spans honor comments, changed bytes, language and slot collisions" {
+    let cache: Vec<TokenRow> = []
+    for lang in ["c","python","blood","c"] {
+        let reference = syntax.start(lang)
+        let cached = syntax.start(lang)
+        let spans: Vec<syntax.Span> = []
+        let scratch: Vec<syntax.Span> = []
+        let row: u64 = 0
+        for line in ["/*", "return x", "*/", "return x", "return x", "return y", "/*", "return y", "*/", "🙂"] {
+            spans.clear()
+            syntax.lex_line(mut reference,line,mut spans)
+            let .Some(slot) = tokenize(mut cache,row,line,mut cached,mut scratch) else { assert false; return }
+            assert reference == cached
+            assert cache[slot].spans == spans
+            row += 128
+        }
+    }
+    assert cache.len() == 1
+}

@@ -1,0 +1,130 @@
+namespace xbench
+
+extern service Watch {
+    fn new(flags: i32) -> i32 = "inotify_init1"
+    fn add(fd: i32, @ptr dir: [u8], mask: u32) -> i32 = "inotify_add_watch"
+    fn read(fd: i32, @ptr mut data: [u8], size: u64) -> i64 = "read"
+    fn close(fd: i32) -> i32 = "close"
+}
+
+fn number(b: Vec<u8>, i: u64) -> u64 {
+    b[i].to_u64() + b[i+1].to_u64()*256 + b[i+2].to_u64()*65536 + b[i+3].to_u64()*16777216
+}
+
+fn settle(d: u64, app: str) needs { X } {
+    if app == "Zed" {
+        // Zed 1.33's "Stay in Restricted Mode" shortcut.
+        for sym in [0xffe3u64, 0xffe9, 0xffe1] { let _ = X.key(d, X.code(d, sym).to_u32(), 1, 0) }
+        key(d, 115, false)
+        for sym in [0xffe1u64, 0xffe9, 0xffe3] { let _ = X.key(d, X.code(d, sym).to_u32(), 0, 0) }
+    }
+    // Explicit Maximize binding on our private Openbox display.
+    let alt = X.code(d, 0xffe9).to_u32()
+    let _ = X.key(d, alt, 1, 0)
+    key(d, 0xffc7, false)
+    let _ = X.key(d, alt, 0, 0)
+    let _ = X.flush(d)
+}
+
+// inotify reports directory reads. This cannot tell whether an editor
+// created a semantic index or even retained the names that it just read.
+fn watch_tree(d: u64, app: str, dir: str, fd: i32, timer: std.time.Timer) -> u8
+    needs { X, Watch, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    let seen = Vec.filled(21, false)
+    let buf = Vec.filled(16384, 0u8)
+    let count: u64 = 0
+    let phase: u64 = 0
+    let prepared = false
+    let needle = std.sys.Env.var("BC_NEEDLE") ?? "bcprobe"
+    let target = "$dir/d19/$needle.txt"
+    while timer.elapsed_ms() < 11000 {
+        let n = Watch.read(fd, mut buf, 16384)
+        let elapsed = timer.elapsed_ns()
+        if n > 0 {
+            let i: u64 = 0
+            while i + 16 <= n.to_u64() {
+                let wd = number(buf, i)
+                let mask = number(buf, i+4)
+                let len = number(buf, i+12)
+                if (mask & 16384) != 0 { return 17 }
+                if wd > 0 && wd <= 20 && len == 0 && (mask & 0x40000001) == 0x40000001 && !seen[wd] {
+                    seen[wd] = true
+                    count += 1
+                    std.sys.Stdio.eprintln("$app,read,$count,$elapsed,$wd,$phase")
+                }
+                i += 16 + len
+            }
+        }
+        let ms = timer.elapsed_ms()
+        if !prepared && ms >= 4500 { settle(d, app); prepared = true }
+        if phase == 0 && ms >= 5500 { key(d, 0xff1b, false); phase = 1 }
+        if phase == 1 && ms >= 6000 {
+            std.sys.Stdio.eprintln("$app,picker,0,$elapsed,0,0")
+            key(d, 112, true)
+            phase = 2
+        }
+        if phase == 2 && ms >= 6500 {
+            for k in 0..needle.len() { key(d, needle.byte(k).to_u64(), false) }
+            phase = 3
+        }
+        if phase == 3 && ms >= 7300 { key(d, 0xff0d, false); phase = 4 }
+        if phase == 4 && ms >= 8300 { key(d, 120, false); phase = 5 }
+        if phase == 5 && ms >= 8650 { key(d, 115, true); phase = 6 }
+        if phase == 6 && (std.sys.Fs.read_text(target) ?? "") == "xprobe\n" {
+            std.sys.Stdio.eprintln("$app,verified,$count,${timer.elapsed_ns()},0,0")
+            return 0
+        }
+        pause(1)
+    }
+    std.sys.Stdio.eprintln("$app,unverified,$count,${timer.elapsed_ns()},0,0")
+    15
+}
+
+fn run(d: u64, app: str, tree: bool) -> u8
+    needs { X, Watch, std.sys.Clock, std.sys.Fs, std.sys.Stdio, std.sys.Process, std.sys.Env }
+    fails { std.sys.IoError } {
+    let temp = std.r#test.TempDir.with_prefix("bc-x11")?
+    defer temp.close_quiet()
+    let root = temp.path()
+    let query = std.sys.Env.var("BC_NEEDLE") ?? "bcprobe"
+    if query != "bcprobe" && query != "bcfirst" && query != "bcother" && query != "bcthird" { return 14 }
+    fixture(root, query)?
+    let dir = "$root/tree"
+    let path = if tree { dir.clone() } else { "$root/lines.txt" }
+    let program = match app {
+        "Bloodcode" => "/tmp/bloodcode"
+        "Zed" => "/opt/zed.app/libexec/zed-editor"
+        "VSCode" => "/opt/VSCode-linux-arm64/code"
+        _ => return 9
+    }
+    let cmd = std.sys.command(program)
+    cmd.args = [path.clone()]
+    if app == "VSCode" {
+        // Restricted to this disposable Docker guest, with a generated plain
+        // text workspace and extensions disabled. Never use this on a host.
+        cmd.args = ["--no-sandbox", "--disable-extensions", "--new-window", "--user-data-dir=/home/tester/code", path.clone()]
+    }
+    let opts = std.sys.SpawnOptions.piped()
+    opts.stdout = .Null
+    opts.stderr = .Null
+    let fd = Watch.new(0x80800)
+    if fd < 0 { return 10 }
+    defer { let _ = Watch.close(fd) }
+    if tree {
+        for i in 0..20 {
+            let name = "$dir/d$i\0"
+            if Watch.add(fd, name, 0x01000001) != (i+1).to_i32() { return 11 }
+        }
+        std.sys.Stdio.eprintln("app,kind,ordinal,elapsed_ns,watch_id,phase")
+    }
+    let timer = std.time.Timer.start()
+    let child = std.sys.spawn_io(cmd, opts)?
+    defer { child.abort() }
+    if tree { return watch_tree(d, app, dir, fd, timer) }
+    pause(4500)
+    settle(d, app)
+    pause(1000)
+    key(d, 0xff1b, false)
+    pause(500)
+    latency(d, app)
+}
