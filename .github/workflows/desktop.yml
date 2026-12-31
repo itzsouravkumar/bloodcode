@@ -38,10 +38,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: anomalyco/blood
-          ref: c3b7430d145ebedb7248e0b92a86780d14c8c211
+          ref: refs/tags/v0.0.28
           path: .toolchain/blood
           persist-credentials: false
           fetch-depth: 1
+      - name: Verify pinned Blood source
+        shell: bash
+        run: test "$(git -C .toolchain/blood rev-parse HEAD)" = "c3b7430d145ebedb7248e0b92a86780d14c8c211"
       - name: Apple Silicon
         if: runner.os == 'macOS'
         env:
@@ -63,7 +66,6 @@ jobs:
             xcrun notarytool submit Bloodcode-notarize.zip --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
             xcrun stapler staple build/Bloodcode.app
             ditto -c -k --keepParent build/Bloodcode.app Bloodcode-macos-arm64.zip
-            xcrun stapler staple Bloodcode-macos-arm64.zip
           else
             # Ad hoc preview: document the Gatekeeper override in INSTALL.txt.
             ditto -c -k --keepParent build/Bloodcode.app Bloodcode-macos-arm64.zip
