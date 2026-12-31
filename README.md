@@ -1,21 +1,35 @@
 # Bloodcode
 
-A native code editor written completely in [Blood](https://github.com/anomalyco/blood).
+A native editor for mixed-language projects, written in [Blood](https://github.com/anomalyco/blood). Open a folder, find a file and make an edit before deciding whether to let the project run tools.
 
-Fast startup, low memory, small binary — built from scratch without Electron or an extension host. Currently a **0.0.1 developer preview** for macOS (Apple Silicon) and Linux (ARM64).
+**Developer preview 0.0.1** · Independent community project · Blood 0.0.28
 
-[Downloads](#downloads) · [Performance](BENCHMARKS.md) · [Architecture](ARCHITECTURE.md) · [Platforms](PLATFORMS.md) · [Security](SECURITY.md)
+[Downloads](#downloads) · [Build](#build-from-source) · [Project idea](IDEA.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
----
+## Try it in a project
 
-## Highlights
+1. Open a folder with **⌘⇧O** or **Ctrl+Shift+O**. Use **⌘P** or **Ctrl+P** to find a file by name.
+2. Edit UTF-8 text in multiple tabs and search saved files across the workspace. Use **F1** to explore available commands.
+3. In a trusted folder, open the terminal with **Ctrl+T** to run your own toolchain. Use the command palette for Git status, diff and history.
 
-- **Tiny footprint** — `2.6 MiB` installed on macOS (`1.72 MiB` DMG) and `11.3 MiB` on Linux ARM64 (`4.31 MiB` tarball).
-- **Fast and light** — `312 ms` returning launch, `82.14 MiB` memory footprint at 8 seconds, and `0.38 s` CPU on Apple M4 opening 681 Blood source files.
-- **Built for real work** — multi-tab editing, syntax highlighting, Quick Open, background filtered search, built-in terminal (PTY), read-only Git views, Blood compiler diagnostics, and `clangd`.
-- **Workspace trust** — external tools (Git, shell, builds, LSP) stay disabled until you explicitly trust a folder.
+Bloodcode can edit projects in any language. Built-in check, test and build commands target Blood. C and C++ integration uses an installed clangd. Other language servers have varying coverage. See [language support](ARCHITECTURE.md).
 
-Read the full [performance report](BENCHMARKS.md) for methodology, trade-offs, and raw data.
+## Built with Blood
+
+The editor, benchmark tools and website generator are written in Blood. The desktop UI and terminal packages use native bindings. The editor runs without an embedded browser or extension host.
+
+| Explore | What to look for |
+|---|---|
+| [Application state](src/application.blood) | Tabs, background replies and workspace changes |
+| [Text buffer](src/editor/buffer.blood) | Line edits, selections and undo |
+| [Viewport](src/ui/viewport.blood) | Visible text and cached syntax spans |
+| [Workspace index](src/workspace/index.blood) | Filtering files during literal search |
+
+## Performance
+
+Bloodcode led Zed and VS Code on **8 of 14 measured metrics** in the recorded comparison. Returning launches took 312 ms to show a window, with an 82.14 MiB median footprint at eight seconds. VS Code had the lowest median typing latency and Zed discovered the project files first. The editors start different services.
+
+[All results and limitations](BENCHMARKS.md) · [Launch samples](benchmarks/results/v3/stdlib.csv) · [Interaction summary](benchmarks/results/v3/interaction.csv)
 
 ## Downloads
 
@@ -25,20 +39,7 @@ Read the full [performance report](BENCHMARKS.md) for methodology, trade-offs, a
 | Linux · ARM64 | [Bloodcode-linux-arm64.tar.gz](docs/downloads/Bloodcode-linux-arm64.tar.gz) | 4.31 MiB | Preview |
 | Checksums | [SHA256SUMS.txt](docs/downloads/SHA256SUMS.txt) | — | — |
 
-**Opening on macOS**
-
-The preview DMG is ad hoc signed and not notarized yet. If Gatekeeper blocks it, open **System Settings → Privacy & Security** and click **Open Anyway**, or run:
-
-```sh
-xattr -dr com.apple.quarantine ~/Downloads/Bloodcode-macos-arm64.dmg
-```
-
-After dragging `Bloodcode.app` to Applications:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/Bloodcode.app
-open /Applications/Bloodcode.app
-```
+Compare your download with the published checksum. The Mac preview is ad hoc signed and has no notarization. If you cannot verify its origin, leave the app blocked. See the [platform guide](PLATFORMS.md) for source builds and experimental targets.
 
 **Linux ARM64**
 
@@ -57,12 +58,14 @@ See [PLATFORMS.md](PLATFORMS.md) for dependencies and Windows / Linux x86-64 sta
 Requires an Apple Silicon Mac with Xcode Command Line Tools, Git, `curl`, and `make` (macOS 15+). The first run downloads the pinned [Blood 0.0.28 SDK](https://github.com/anomalyco/blood/releases/tag/v0.0.28) into `.toolchain/sdk`.
 
 ```sh
-make deps
+git clone https://github.com/itzsouravkumar/bloodcode.git
+cd bloodcode
+make sources deps
 make check test lint
 make run
 ```
 
-Common targets:
+### Common targets
 
 | Command | Description |
 |---|---|
@@ -73,7 +76,7 @@ Common targets:
 | `make linux-package` | Rebuild the Linux ARM64 tarball and refresh checksums |
 | `make charts website` | Validate saved data, rebuild charts, and regenerate `docs/` |
 
-Launch a specific folder or file from the shell:
+### Launch a folder or file
 
 ```sh
 ./build/Bloodcode.app/Contents/MacOS/Bloodcode .
@@ -105,6 +108,14 @@ Use `⌘` on macOS and `Ctrl` on Linux and Windows.
 ## Scope
 
 This is an early preview focused on a clean, small core. It does not yet include an extension host, multi-cursor editing, split editors, an integrated debugger, AI features, or crash-recovery journals. Unsaved buffers are volatile.
+
+## Get involved
+
+Read the [contribution guide](CONTRIBUTING.md) to reproduce a bug, propose a workflow or test a change. The [project idea](IDEA.md) explains what this preview explores. Report security concerns [privately](SECURITY.md).
+
+## Licensing
+
+Bloodcode is an independent project. This repository currently has no project-wide license. The [Blood license](https://github.com/anomalyco/blood/blob/v0.0.28/LICENSE) covers the upstream project. Bundled dependencies retain their own notices.
 
 ## Docs
 

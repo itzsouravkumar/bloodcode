@@ -13,16 +13,9 @@ The [desktop workflow](.github/workflows/desktop.yml) builds on native hosts and
 
 ## macOS Gatekeeper and Linux downloads
 
-A downloaded ad hoc signed DMG triggers the macOS warning that Apple could not verify the app or that the developer cannot be verified. This happens because the preview has no Developer ID notarization, not because the signature is invalid (`codesign --verify --strict --deep` passes). Copy `Bloodcode.app` to Applications and clear the download quarantine on that copy:
+The current Mac preview lacks Developer ID notarization. Verify download provenance before opening it and review [Apple’s guidance for downloaded apps](https://support.apple.com/en-us/102445). If uncertain, leave it blocked. See [security and checksums](SECURITY.md).
 
-```sh
-xattr -dr com.apple.quarantine /Applications/Bloodcode.app
-open /Applications/Bloodcode.app
-```
-
-Alternatively right-click `Bloodcode.app` in Finder → **Open** → **Open**, or use System Settings → Privacy & Security → **Open Anyway**. Run `make unquarantine` to do the same for the local `build/Bloodcode.app`. To rebuild the published DMG with `INSTALL.txt`, run `make dmg`; `make sha` refreshes `docs/downloads/SHA256SUMS.txt`.
-
-`Bloodcode-linux-arm64.tar.gz` is a Linux ARM64 executable archive, not a macOS installer and not a system package. A "Apple could not verify" or "cannot be opened" message on macOS means the wrong platform archive was downloaded. On Linux ARM64 extract it and run `./Bloodcode/bloodcode /absolute/path`, keeping the sibling `lib/` directory with the bundled `libwgpu_native.so`. `make linux-package` rebuilds it with `INSTALL.txt`.
+On Linux ARM64, extract the archive and run `./Bloodcode/bloodcode /absolute/path`. Keep the sibling `lib/` directory containing `libwgpu_native.so`. Rebuild with `make linux-package` on a configured host.
 
 ## Installation size
 
@@ -53,4 +46,4 @@ Use Windows 10 or 11 x64, the experimental Windows [Blood SDK](https://github.co
 
 ## Landing page
 
-Use `make website` on the configured Mac. Serve `docs` as the site root with directory indexes, for example `python3 -m http.server 8345 --bind 127.0.0.1 --directory docs`. Visit `http://127.0.0.1:8345/` for clean links to the report, raw observations, platform guide and downloads. [View timelines](https://developer.chrome.com/docs/css-ui/scroll-driven-animations) animate the exploded diagram and bars on supported browsers. The charts are readable with animations disabled. The landing page highlights two results and expands to show the remaining wins. The full report retains the complete measurements. The page embeds [Lucide](https://lucide.dev/license) paths and uses locally hosted IBM Plex Mono. Their notices are in docs/assets. The SDK and renderer notices ship with desktop packages.
+Use `make website` on the configured Mac. Serve `docs` as the site root with directory indexes, for example `python3 -m http.server 8345 --bind 127.0.0.1 --directory docs`. Visit `http://127.0.0.1:8345/` for clean links to the report, raw observations, platform guide and downloads. [View timelines](https://developer.chrome.com/docs/css-ui/scroll-driven-animations) animate the exploded diagram and bars on supported browsers. The charts are readable with animations disabled. The landing page counts strict leads across the recorded comparison. The full report retains the complete measurements. The page embeds [Lucide](https://lucide.dev/license) paths and uses locally hosted IBM Plex Mono. Their notices are in docs/assets. The SDK and renderer notices ship with desktop packages.

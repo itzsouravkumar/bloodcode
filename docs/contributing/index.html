@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>contributing · Bloodcode</title><link rel="icon" href="../assets/mark.svg"><style>@font-face{font-family:Plex;src:url(../assets/mono.woff2) format('woff2');font-display:swap}
+@font-face{font-family:Plex;font-weight:300;src:url(../assets/light.woff2) format('woff2');font-display:swap}
+:root{--bg:#080708;--ink:#f7f3f2;--line:#433539;--red:#ff293f;--dim:#b6a9ae;--mono:Plex,monospace;color-scheme:dark}
+*{box-sizing:border-box;border-radius:0}
+body,h1,h2,h3,p,pre{margin:0}
+body{background:var(--bg);color:var(--ink);font:300 14px/1.6 var(--mono)}
+a,summary,label{cursor:pointer;color:inherit;text-decoration:none}
+a:hover,summary:hover,label:hover{color:#ff5a64}
+:focus-visible,input:focus-visible+label{outline:2px solid #ff666e;outline-offset:4px}
+::selection{background:#88142c;color:white}
+.wrap{width:min(90%,1360px);margin:auto}
+.lucide{width:17px;height:17px;vertical-align:middle;flex-shrink:0;stroke-width:1.5}
+nav,footer,.brand,.source,.links,.actions,.button,.chrome,.tools,.filefind,.status,.sectionhead,summary,.commands span{display:flex;align-items:center}
+nav,summary,.sectionhead{justify-content:space-between}
+header{border-bottom:1px dashed var(--line)}
+nav{height:76px;font-size:13px}
+.brand{font:450 21px/1 system-ui,sans-serif;letter-spacing:-.9px;gap:9px}
+.brand svg{width:24px}
+.links{gap:clamp(20px,3.6vw,62px);color:#dbd3d5}
+.source{gap:10px;padding:9px 15px;border:1px solid #534447}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse 68% 42% at 50% 70%,#fa193d99,transparent 83%),radial-gradient(ellipse 65% 38% at 50% 74%,#ce001a66,transparent 93%),linear-gradient(180deg,#080708 22%,#160608 57%,#080708 92%)}
+.hero:before,.hero:after{content:'';position:absolute;inset:0;z-index:-2;pointer-events:none}
+.hero:before{width:min(90%,1360px);margin:auto;border-inline:1px dashed #67374277;background:repeating-linear-gradient(90deg,#dd808612 0 1px,transparent 1px 25%);mask-image:linear-gradient(#000,transparent 66%)}
+.hero:after{background:radial-gradient(ellipse 50% 36% at 0% 51%,#d3002170,transparent 85%),radial-gradient(ellipse 50% 36% at 100% 51%,#d3002170,transparent 85%)}
+.grain{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;mix-blend-mode:screen;opacity:.105}
+.art{position:absolute;inset:0;pointer-events:none;z-index:-1;color:#ff172e;max-width:1960px;margin:auto}
+.radiograph{position:absolute;width:min(36vw,650px);left:-14%;top:clamp(114px,12vw,222px);transform:rotate(-8deg);filter:drop-shadow(0 0 8px #ff001e80)}
+.opposite{left:auto;right:-13%;top:clamp(-85px,-4vw,-40px);transform:rotate(170deg)}
+.intro{text-align:center;position:relative;padding:clamp(83px,8vw,148px) 0 clamp(73px,7vw,135px)}
+.kicker{display:flex;gap:10px;justify-content:center;align-items:center;color:#e5c3c7;font-size:12px}
+.kicker i{width:6px;height:6px;background:var(--red);box-shadow:0 0 12px #ff183f}
+h1{width:min(58vw,915px);margin:36px auto 25px;line-height:0}
+.word{width:100%;stroke:#0e090b;stroke-width:4.8px}
+.intro p{font-size:clamp(14px,1.18vw,19px);line-height:1.7;color:#e4d9da;letter-spacing:-.45px}
+.actions{gap:15px;justify-content:center;margin-top:35px}
+.button{height:50px;padding:0 22px;gap:12px;font-size:14px;background:#0e090bed;border:1px solid #6c4248;transition:background .2s}
+.button:hover{color:white;border-color:var(--red);background:#3b0a10}
+.primary{background:#ff243d;border-color:#ff4754;color:white;box-shadow:0 0 32px #d005203d}
+.primary:hover{background:#ce1026}
+.ide{width:min(90%,1360px);height:clamp(590px,58vw,870px);margin:0 auto;box-shadow:0 22px 62px #02010399,0 0 0 7px #ffffff05,0 0 0 8px #ffe8e910,inset 0 0 30px #fff2f204;border:1px solid #ffe6ea35;background:linear-gradient(120deg,#161418ce,#0c0c11e6 52%,#100f13d6);backdrop-filter:blur(22px) saturate(75%);-webkit-backdrop-filter:blur(22px) saturate(75%);color:#dcd3d7;font:300 13px/1.6 var(--mono);position:relative}
+.sectionhead:before{content:'+';font-size:20px;position:absolute;color:#db6c77;line-height:1;top:-11px}
+.sectionhead:before{left:-8px}
+.chrome,.status{background:#fdfbff06;padding:0 20px;gap:11px;height:49px;border-bottom:1px solid #36282d}
+.chrome>svg:first-child{width:18px}
+.divider{border-left:1px solid var(--line);height:20px;margin:0 5px}
+.filefind{margin:auto;width:32%;border:1px solid #393034;background:#ffffff07;color:#ac9fa6;font-size:12px;padding:4px 10px;gap:12px}
+.filefind small,.status span{margin-left:auto}
+.tools{gap:17px}.tools :first-child{color:#a9dba5}
+.tools :nth-child(2),.buffer>label svg:first-child,aside label svg,article svg{color:#ff4359}
+.workspace{display:flex;height:calc(100% - 78px);overflow:hidden}
+.buffer{overflow:hidden}.doc{height:calc(100% - 40px)}.doc pre{max-height:calc(100% - 30px)}
+.veil{position:absolute;inset:auto 0 0;height:clamp(170px,19vw,295px);pointer-events:none;background:linear-gradient(transparent,#08070850 30%,#080708ed 84%,#080708);z-index:2}
+.veil:before,.veil:after{content:'';position:absolute;inset:0;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);mask-image:linear-gradient(transparent,#000 65%)}
+.veil:after{backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);mask-image:linear-gradient(transparent 20%,#000 84%)}
+.frame{position:relative}.inside{margin-top:-1px;background:linear-gradient(#080708,#08070800 22%)}
+.download{display:flex;align-items:center;gap:13px;padding:14px 0;border-bottom:1px dashed var(--line)}
+.download .lucide{color:#fcc}
+.ide:has(#f3:checked) aside label[for=f3],.ide:has(#f4:checked) aside label[for=f4]{background:#69233170;color:#ff929a}
+#f3:checked~.three,#f4:checked~.four{display:block}
+.ide:has(#f3:checked) .lang:after{content:'Python'}.ide:has(#f4:checked) .lang:after{content:'TypeScript'}
+.ide:has(#f1:checked) .lang:after,.ide:has(#f2:checked) .lang:after{content:'Blood'}
+.lang{font-style:normal}
+aside{flex:0 0 23%;border-right:1px solid #332b30;background:#0c0b1059;padding-top:12px;font-size:12px}
+aside strong{padding:0 16px;font-weight:300;color:#baadb4}
+aside>*{display:flex;align-items:center;gap:8px;padding-left:14px;line-height:30px}
+aside .indent{padding-left:28px}
+aside label{padding-left:54px}
+.ide:has(#f1:checked) aside label[for=f1],.ide:has(#f2:checked) aside label[for=f2]{background:#69233170;color:#ff929a}
+.buffer{flex:1;min-width:0;background:linear-gradient(#ffffff04 40px,transparent 40px)}
+aside label{font-weight:300}.buffer label,.plots>label{display:inline-flex;align-items:center;gap:10px;padding:0 16px;height:40px;font-size:12px;color:#afa5aa;border-right:1px solid #332b30}
+input[type=radio]{position:absolute;opacity:0;width:1px;height:1px}
+input:checked+label{background:#ffffff09;color:white;box-shadow:inset 0 -1px #ffc9d677}
+.doc{display:none}
+#f1:checked~.one,#f2:checked~.two{display:block}
+.doc div{color:#bdb1b6;padding:6px 17px;border-bottom:1px solid #332b30;font-size:11px}
+pre{font:inherit;overflow:auto}
+.doc pre{scrollbar-width:thin;padding:9px 0 18px;line-height:1.8;counter-reset:line}
+.doc code{display:block;min-height:1.8em;font:inherit}
+.doc code:before{display:inline-block;width:30px;text-align:right;margin-right:22px;color:#82727c;counter-increment:line;content:counter(line)}
+.doc code:first-child{background:#ffd1d909}
+.doc b{font-weight:400;color:#ff6875}.doc em{font-style:normal;color:#f2be87}
+.buffer .doc code{width:max-content;min-width:100%}.status{height:29px;font-size:11px;border-top:1px solid #332b30;border-bottom:0}
+.frame{border-inline:1px dashed var(--line)}
+.frame section{border-bottom:1px dashed var(--line);position:relative}
+.inside,.build,#faq{display:grid;grid-template-columns:1fr 1fr}
+.cutaway{display:grid;place-items:center;border-right:1px dashed var(--line);background:repeating-linear-gradient(90deg,#321a205e 0 1px,transparent 1px 48px),repeating-linear-gradient(#321a205e 0 1px,transparent 1px 48px)}
+.stack{width:95%;overflow:visible;max-width:100%}.cutaway{min-width:0}
+@supports (animation-timeline:view()){
+@media(prefers-reduced-motion:no-preference){
+.cutaway{view-timeline-name:--assembly}
+.plate{animation:unfold linear both;animation-timeline:--assembly;animation-range:entry 0% cover 40%}
+.p0{--lift:-110px}.p1{--lift:0px}.p2{--lift:110px}
+@keyframes unfold{from{transform:translateY(var(--lift))}to{transform:translateY(0)}}
+}}
+.explain,.build>div,#faq>*,.sectionhead,.plots,footer{padding:clamp(26px,4vw,70px)}
+h2,h3{font-family:system-ui,sans-serif;font-weight:320;line-height:1.08;letter-spacing:-.055em}
+h2{font-size:clamp(33px,4vw,65px)}
+h3{font-size:23px;letter-spacing:-.03em}
+article{margin-top:36px;padding-left:39px;position:relative}
+article svg.lucide{width:21px;height:21px;position:absolute;left:0;top:3px}
+.frame p{color:var(--dim);margin:12px 0;max-width:59ch}
+.sectionhead{border-bottom:1px dashed var(--line)}
+.frame a:not(.brand){color:#ff6978}.frame a:hover{color:white}
+.plots{padding-top:25px}
+.plots .takeaway{font:300 clamp(20px,2.2vw,32px)/1.45 system-ui;letter-spacing:-.035em;color:var(--ink);margin:12px 0 30px}
+.takeaway strong{font-weight:400;white-space:nowrap;color:#ff5266}
+.bench-bar{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:flex-start;margin:4px 0 24px}
+.legend{display:flex;flex-wrap:wrap;gap:18px;font-size:12px;color:#cfc2c6}
+.legend span{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.legend i{display:inline-block;width:11px;height:11px}
+.sw0{background:#e31c35}.sw1{background:#781e2c}.sw2{background:#3d1c24}
+.swcap{background:linear-gradient(135deg,#b8283e 0 50%,#6a2a39 50% 100%)}
+.leg-cap{color:#b6a9ae}
+.plotsgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line);margin:0 0 24px;background:#0b090b}
+.chart{display:flex;flex-direction:column;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:0;background:#0b090b;position:relative;isolation:isolate;min-width:0}
+.chart:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 105%,#7d0f2438,transparent 72%);opacity:0;transition:opacity .3s;pointer-events:none}
+.chart:hover:before{opacity:1}
+.col-head{padding:20px 16px 14px;min-height:118px;display:flex;flex-direction:column;gap:4px}
+.chart .metric{display:flex;flex-direction:column;gap:4px}
+.metric h3{font:500 18px/1.15 system-ui,sans-serif;letter-spacing:-.025em;color:#fff}
+.metric small{white-space:nowrap;font-size:11px;color:#cfafb4}
+.chart .col-head p{font-size:11px;line-height:1.45;color:var(--dim);margin:4px 0 0;max-width:none}
+.col-plot{position:relative;height:300px;display:flex;align-items:flex-end;gap:0;margin-top:auto;border-bottom:1px solid #5a3c44;overflow:visible}
+.col-bar{position:relative;flex:1;height:100%;min-width:0}
+.vfill{position:absolute;left:0;right:0;bottom:0;display:block;transform-origin:bottom;z-index:1}
+.vval{position:absolute;left:0;right:0;text-align:center;font:500 11.5px/1.2 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;z-index:3;pointer-events:none;letter-spacing:-.03em}
+.vval.inside{color:#fff;transform:translateY(calc(100% + 9px));text-shadow:0 1px 3px #0006}
+.vval.above{color:#f2e7ea;margin-bottom:6px}
+.col-labels{display:flex;gap:0;border-top:0;background:#0f0b0d}
+.col-labels span{flex:1;min-width:0;text-align:center;font:300 10.5px/1.3 var(--mono);padding:9px 2px;color:#b8a8ae;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.col-labels .lbl-0{color:#ff9aa5;background:#260c11}
+@media (prefers-reduced-motion:no-preference){
+@keyframes vrise{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.vfill{animation:vrise .85s cubic-bezier(.17,.75,.32,1) both}
+@supports ((animation-timeline:view()) and (animation-range:entry)){
+.chart{view-timeline-name:--plot}
+.vfill{animation-duration:auto;animation-timeline:--plot;animation-range:entry 0% entry 50%}
+}
+}
+.stage{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(18px,2vw,32px);padding:clamp(26px,4vw,70px)}
+.scene{grid-column:span 2;min-width:0;overflow:hidden;position:relative;padding:clamp(26px,3vw,46px) clamp(24px,3vw,44px) 0;border:1px dashed #51333b;background:radial-gradient(ellipse at 68% 105%,#80112677,transparent 70%),#0d0a0d}
+.scene:first-child,.scene:last-child{grid-column:span 3}
+.scene h3{font-size:clamp(26px,2.3vw,36px)}
+.scene p{min-height:3.2em;margin:12px 0 24px}
+.scene:after{content:"";position:absolute;inset:auto 0 0;height:66px;background:linear-gradient(transparent,#0e090de6);pointer-events:none}
+.mini{height:300px;margin-bottom:-52px;position:relative;border:1px solid #70434b;background:linear-gradient(125deg,#21191eee,#100c10 60%);box-shadow:0 0 0 6px #ffc8de09,0 20px 50px #0007;overflow:hidden;font-size:clamp(12px,1vw,15px);line-height:2;color:#dcd1d6;white-space:nowrap}
+.mhead,.prefshot>div{display:flex;gap:10px;align-items:center;padding:12px 20px;border-bottom:1px solid #3e2d35}
+.mhead{background:#ffffff05}.mhead>span,.prefshot span{margin-left:auto;color:#e2a4af}
+.mini svg{width:15px;color:#ff556c}.mini b{color:#ff8193;font-weight:400}
+.mrow{display:flex;height:100%}.mrow>div{padding:16px 30px 16px 14px;border-right:1px solid #50313c}.mini pre{overflow:hidden;padding:20px}
+.mpicker{position:absolute;top:39%;left:20%;width:60%;background:#171016ed;border:1px solid #80505e;backdrop-filter:blur(9px);box-shadow:0 18px 60px #000c}
+.mpicker>div{padding:8px 16px}.mpicker>div+div,.prefshot>div:nth-child(3){background:#71192e66}
+.swatches{height:12px;width:12px;box-shadow:-22px 0 #f75,-44px 0 #ff384d;background:#ff77a2}
+.gitshot del,.gitshot ins{display:block;text-decoration:none;background:#fa143126;color:#ff8f9a}
+.gitshot ins{background:#79fb9220;color:#98d8a7}.termshot b{color:#98d8a7}
+.type{display:inline-block;vertical-align:bottom;overflow:hidden;width:6ch}.termshot .type{width:19ch}
+.install-links{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:20px}
+.install p strong{font-weight:450;color:#fff}
+.install pre{background:#0c080b;border:1px solid var(--line);padding:12px 14px;font-size:12px;line-height:1.75;color:#f3e5e7;overflow-x:auto;margin:10px 0 0}
+.install .install-note{margin-top:14px;margin-bottom:0;font-size:12px}
+.explain{align-self:center}.frame .inside{padding-block:4vw}
+@media(prefers-reduced-motion:no-preference){
+html{scroll-behavior:smooth}
+@keyframes slide{from{opacity:0;transform:translateY(15px)}to{opacity:1;transform:none}}
+@keyframes type{from{width:0}}
+.mini{transition:transform .45s ease}.scene:hover .mini{transform:translateY(-14px)}
+.doc,details[open] p{animation:slide .38s ease-out both}
+.type{animation:type .54s .32s steps(6) backwards}.termshot .type{animation:type .9s .24s steps(19) backwards}
+.output,.mpicker>div+div{animation:slide .32s 1.16s backwards}
+.gitshot ins,.prefshot>div:nth-child(3){animation:slide .4s .42s backwards}
+@supports (animation-timeline:view()){
+@keyframes screen{from{transform:perspective(1300px) rotateX(6deg) scale(.94);opacity:.5}to{transform:none;opacity:1}}
+.ide,.scene,.explain article{animation:screen linear both;animation-timeline:view();animation-range:entry 0% entry 75%}
+}}
+@media(max-width:1180px){.plotsgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:960px){.buffer label{padding:0 9px!important}.buffer label svg{display:none}}
+@media(min-width:761px) and (max-width:1050px){.stage{grid-template-columns:repeat(2,minmax(0,1fr))}.stage .scene{grid-column:span 1}.mini{font-size:11px}.mini pre{padding:12px}.mrow>div{display:none}.mpicker{left:9%;width:82%}}
+@media(max-width:760px){
+.stage{grid-template-columns:1fr;padding:22px 14px}.stage .scene{grid-column:1;padding:24px 18px 0}
+.mini{font-size:11px;height:250px}.mini pre{padding:13px}.mpicker{left:8%;width:84%}.mrow>div{display:none}
+.scene p{margin-bottom:15px}.plots{padding:20px 12px}.plotsgrid{grid-template-columns:1fr}.col-plot{height:240px}.col-head{min-height:auto;padding:18px 14px 12px}.metric h3{font-size:18px}.chart .col-head p{font-size:11px}.delta .pct{font-size:28px}.vval{font-size:11px}
+}
+.build{background:radial-gradient(ellipse at 0% 100%,#65001188,transparent 70%)}
+.build>div{min-width:0}
+.commands{align-self:center}.commands span{gap:12px;margin-bottom:12px;color:#dcc6cc}
+.commands pre{background:#0c080b;border:1px solid var(--line);padding:22px;font-size:13px;line-height:2}
+#faq{grid-template-columns:1fr 2fr}
+details{border-top:1px dashed var(--line)}
+summary{gap:20px;padding:22px 0;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary svg{color:#ff4255}
+details[open] svg{transform:rotate(45deg)}
+footer{gap:32px}.brand{margin-right:auto}nav .brand{margin-right:0}
+@media(max-width:950px){
+.wrap{width:94%}.ide{width:90%}.links{gap:18px}
+.radiograph{left:-14%;top:165px}.opposite{left:auto;right:-12%;top:0}
+aside{flex-basis:190px}aside label{padding-left:34px}
+.ide{font-size:12px}.buffer label{padding:0 9px}.buffer label svg:last-child{display:none}.inside,.build,#faq{grid-template-columns:1fr}
+.cutaway{border-right:0;border-bottom:1px dashed var(--line)}
+.stack{max-width:520px}.build .commands,#faq>div{padding-top:0}
+}
+@media(max-width:690px){
+body{font-size:13px}.wrap{width:94%}header nav{height:62px;padding:0 7px}.links{display:none}
+.brand{font-size:18px}.source{font-size:12px;padding:6px 11px}
+.intro{padding:115px 0 118px}.kicker{font-size:10px}
+h1{width:90vw;margin:27px auto 20px}
+.radiograph{width:57vw;left:-18%;top:338px}.opposite{left:auto;top:-48px;right:-16%}
+.intro p{font-size:clamp(11px,3.3vw,14px)}
+.actions{margin-top:25px;gap:8px}.button{font-size:11px;gap:6px;padding:0 10px;height:44px}
+.ide{width:92%;height:clamp(455px,70vh,610px);margin-bottom:0}.veil{height:140px}.buffer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:36px 36px 1fr}.buffer label{height:36px}.doc{grid-column:1/-1;height:auto;min-width:0;overflow:hidden}.doc pre{max-height:100%}.buffer label{font-size:10px;padding:0 9px;gap:7px}
+.chrome{height:40px;padding:0 12px}.tools{margin-left:auto;gap:10px}.tools svg{width:14px}
+aside,.filefind,.divider,.chrome>svg.lucide,.status span,.buffer label svg:last-child{display:none}
+.workspace{min-height:auto}.doc pre{font-size:12px}.doc code:before{width:20px;margin-right:12px}
+.sectionhead{align-items:flex-start;gap:22px;flex-direction:column}
+footer{flex-wrap:wrap;gap:17px}footer .brand{width:100%}
+}
+@media(max-width:395px){.button .lucide{display:none}}
+
+.guide{width:min(92%,1050px);margin:auto;padding:clamp(22px,4vw,60px) 0;overflow-wrap:anywhere}
+.guide h1{font:300 clamp(36px,6vw,80px)/1.05 system-ui;letter-spacing:-.06em;width:auto;margin:42px 0}
+.guide h2{font-size:clamp(26px,3.4vw,44px);border-top:1px dashed var(--line);padding-top:40px;margin-top:52px}
+.guide h3,.guide h4{margin:42px 0 16px}.guide p,.guide li{color:#d1c5c9;margin:16px 0;line-height:1.82;max-width:90ch}
+.guide strong{font-weight:400;color:white}.guide a,footer a{color:#ff6878}.guide a:hover,footer a:hover{color:white}
+.guide pre{padding:20px;border:1px dashed var(--line);background:#120c10}
+.guide code{font:inherit;color:#ffbfbd}.guide .figure{overflow-x:auto;margin:32px auto}.figure svg{width:100%;min-width:810px;height:auto;display:block}
+.scrolltable{overflow-x:auto;margin:28px 0}table{border-collapse:collapse;min-width:100%;font-variant-numeric:tabular-nums}
+th,td{min-width:126px;border:1px dashed var(--line);padding:13px;text-align:left;overflow-wrap:normal}
+th{font-weight:400;color:#ffc3cb;background:#2e1016}td{color:#e4dce0}
+.guide .files{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:18px}
+.guide .files a{border-bottom:1px dashed var(--line);padding:10px 0}
+.readnav{display:flex;gap:16px;flex-wrap:wrap;align-items:center;border-bottom:1px dashed var(--line);padding-bottom:22px}
+.readnav .brand{color:white}
+</style></head><body id="top">
+<main class="guide"><div class="readnav"><a class="brand" href="../"><svg viewBox="0 0 32 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#ff233e" d="M16 0 31 20H1ZM1 22H31L28 27H4ZM6 29H26L21 33H11Z"/></svg> Bloodcode</a><a href="../guide/">Guide</a><a href="../report/">Report</a><a href="../data/">Raw data</a><a href="../platforms/">Platforms</a><a href="../contributing/">Contribute</a></div>
+<h1 id="contributing-to-bloodcode">Contributing to Bloodcode</h1>
+<p>Bloodcode is an independent editor built with <a href="https://github.com/anomalyco/blood">Blood</a>. This guide covers work in the editor repository. The language project has its own review process.</p>
+<h2 id="start-with-the-right-channel">Start with the right channel</h2>
+<div class='scrolltable'><table>
+<thead>
+<tr>
+<th>What you found</th>
+<th>Where to take it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>An editor bug, confusing interaction or missing shortcut</td>
+<td>Search <a href="https://github.com/itzsouravkumar/bloodcode/issues?q=is%3Aissue">open and closed Bloodcode issues</a> and add a minimal example</td>
+</tr>
+<tr>
+<td>An idea for an editor workflow</td>
+<td>Use the <a href="https://github.com/itzsouravkumar/bloodcode/issues/new?template=idea.md">idea template</a> and describe the task</td>
+</tr>
+<tr>
+<td>Unintended access, execution or exposure of private data</td>
+<td>Follow the <a href="../security/">private reporting guide</a></td>
+</tr>
+<tr>
+<td>A problem in Blood that also occurs outside the editor</td>
+<td>Follow the upstream process below</td>
+</tr>
+</tbody>
+</table></div>
+<p>If you are unsure which component failed, start here. A short recording of an editor interaction or a five-line test file often helps more than a large repository. Remove private paths, tokens and customer code first.</p>
+<h2 id="reproduce-a-bug">Reproduce a bug</h2>
+<p>Start with an empty temporary folder. Record the editor revision, OS, architecture, exact input, steps, expected result and actual result. For language tools include the executable name and version. Explain whether you allowed tools for the folder. If the report already exists, add only new evidence.</p>
+<h2 id="make-a-change">Make a change</h2>
+<p>On an Apple Silicon development machine with Xcode Command Line Tools, Git and make, run these commands from a trusted checkout. Other targets have separate <a href="../platforms/">build instructions</a>.</p>
+<pre><code class="language-sh">make sources deps
+.toolchain/sdk/blood --version
+make check test lint
+make run</code></pre>
+<p>The project pins Blood 0.0.28. Keep unrelated SDK upgrades and generated artifacts out of a focused change. Discuss changes to file formats, trust decisions or keyboard conventions before writing a large patch.</p>
+<div class='scrolltable'><table>
+<thead>
+<tr>
+<th>Working on</th>
+<th>Start here</th>
+<th>How to check it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Text editing</td>
+<td><code>src/editor</code></td>
+<td>Add a small regression test including undo and Unicode where relevant</td>
+</tr>
+<tr>
+<td>Opening, saving and search</td>
+<td><code>src/workspace</code></td>
+<td>Exercise missing files, conflicts and untrusted paths in a disposable project</td>
+</tr>
+<tr>
+<td>Layout and input</td>
+<td><code>src/ui</code></td>
+<td>Try narrow and wide windows, keyboard navigation and both themes</td>
+</tr>
+<tr>
+<td>Tool integration</td>
+<td><code>src/tools</code></td>
+<td>Run <code>make verify</code> in a desktop session and check denied trust as well as allowed trust</td>
+</tr>
+<tr>
+<td>Website or guides</td>
+<td><code>site/src</code> and root Markdown</td>
+<td>Run <code>make website</code> and inspect the generated pages under <code>docs/</code></td>
+</tr>
+<tr>
+<td>Benchmark reader</td>
+<td><code>benchmarks/report</code></td>
+<td>Run <code>make benchmark-check charts</code> and inspect the source samples</td>
+</tr>
+</tbody>
+</table></div>
+<p>Keep the editor and site generator in Blood. Document any additional native dependency, its license and which targets need it. For fixes, show the failure on the old revision and the same check passing on the new one. Report which checks you ran and which targets remain untested.</p>
+<h2 id="performance-evidence">Performance evidence</h2>
+<p>Keep workload, build mode and observation points fixed. Record revisions, trial counts and the order of runs. Preserve failed runs with explanations. Compare identical outputs before comparing timings. Report regressions alongside improvements. A visible window can precede a usable document, and directory reads do not establish semantic index completion. See the <a href="../report/">measurement protocol</a>.</p>
+<h2 id="working-with-the-blood-maintainers">Working with the Blood maintainers</h2>
+<p>Read <a href="https://github.com/anomalyco/blood/blob/dev/CONTRIBUTING.md">Blood’s current contribution rules</a> before contacting upstream. They currently accept issue reports and ideas and decline outside pull requests.</p>
+<ol>
+<li>Search both open and closed upstream issues. Check a suspected bug against their latest release or dev branch in a separate reproduction. Keep Bloodcode’s SDK pin intact.</li>
+<li>Reproduce without Bloodcode. Include the smallest standalone example, tool version, OS, architecture and diagnostic. Include the Clang version for code generation problems.</li>
+<li>Use the appropriate <a href="https://github.com/anomalyco/blood/issues/new/choose">upstream issue form</a>. Describe the observed behavior or unmet need. Omit patches, fork links proposing fixes and instructions for editing upstream code.</li>
+<li>Review each issue yourself. Avoid automated batches. For security reports, use <a href="https://github.com/anomalyco/blood/security/policy">Blood’s private process</a>.</li>
+</ol>
+<p>See the <a href="../idea/">project idea</a> for the design rationale and a suggested directory entry.</p>
+
+<footer><a href="#top">↑ Top</a><a href="../#bench">Compare editors</a><a href="../#build">Downloads</a></footer></main></body></html>

@@ -104,6 +104,8 @@ article svg.lucide{width:21px;height:21px;position:absolute;left:0;top:3px}
 .sectionhead{border-bottom:1px dashed var(--line)}
 .frame a:not(.brand){color:#ff6978}.frame a:hover{color:white}
 .plots{padding-top:25px}
+.plots .takeaway{font:300 clamp(20px,2.2vw,32px)/1.45 system-ui;letter-spacing:-.035em;color:var(--ink);margin:12px 0 30px}
+.takeaway strong{font-weight:400;white-space:nowrap;color:#ff5266}
 .bench-bar{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:flex-start;margin:4px 0 24px}
 .legend{display:flex;flex-wrap:wrap;gap:18px;font-size:12px;color:#cfc2c6}
 .legend span{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
@@ -121,12 +123,6 @@ article svg.lucide{width:21px;height:21px;position:absolute;left:0;top:3px}
 .metric small{white-space:nowrap;font-size:11px;color:#cfafb4}
 .chart .col-head p{font-size:11px;line-height:1.45;color:var(--dim);margin:4px 0 0;max-width:none}
 .col-plot{position:relative;height:300px;display:flex;align-items:flex-end;gap:0;margin-top:auto;border-bottom:1px solid #5a3c44;overflow:visible}
-.datum{position:absolute;left:0;right:0;border-top:1px dashed #ffd8de45;z-index:2;pointer-events:none}
-.delta{position:absolute;left:0;width:33.333%;padding:0 4px 10px 8px;z-index:4;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;line-height:1}
-.delta.lift{padding-bottom:32px}
-.delta .pct{font:200 clamp(26px,2.2vw,36px)/.95 system-ui,sans-serif;letter-spacing:-.05em;color:#f7ecef;white-space:nowrap;font-variant-numeric:tabular-nums}
-.delta .pct i{font-style:normal;font-size:.58em;margin-left:2px;color:#ff4c60;vertical-align:baseline}
-.delta small{font:300 10px/1.3 var(--mono);color:#c5b2b8;margin-top:4px;white-space:nowrap}
 .col-bar{position:relative;flex:1;height:100%;min-width:0}
 .vfill{position:absolute;left:0;right:0;bottom:0;display:block;transform-origin:bottom;z-index:1}
 .vval{position:absolute;left:0;right:0;text-align:center;font:500 11.5px/1.2 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;z-index:3;pointer-events:none;letter-spacing:-.03em}
@@ -237,7 +233,7 @@ th{font-weight:400;color:#ffc3cb;background:#2e1016}td{color:#e4dce0}
 .readnav{display:flex;gap:16px;flex-wrap:wrap;align-items:center;border-bottom:1px dashed var(--line);padding-bottom:22px}
 .readnav .brand{color:white}
 </style></head><body id="top">
-<main class="guide"><div class="readnav"><a class="brand" href="../"><svg viewBox="0 0 32 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#ff233e" d="M16 0 31 20H1ZM1 22H31L28 27H4ZM6 29H26L21 33H11Z"/></svg> Bloodcode</a><a href="../guide/">Guide</a><a href="../report/">Report</a><a href="../data/">Raw data</a><a href="../platforms/">Platforms</a></div>
+<main class="guide"><div class="readnav"><a class="brand" href="../"><svg viewBox="0 0 32 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#ff233e" d="M16 0 31 20H1ZM1 22H31L28 27H4ZM6 29H26L21 33H11Z"/></svg> Bloodcode</a><a href="../guide/">Guide</a><a href="../report/">Report</a><a href="../data/">Raw data</a><a href="../platforms/">Platforms</a><a href="../contributing/">Contribute</a></div>
 <h1 id="desktop-builds">Desktop builds</h1>
 <p>Bloodcode is a developer preview. The application, editor, benchmarks and site generator are Blood source. The pinned Blood UI, terminal and PTY packages include native platform code. The Linux renderer also links wgpu-native. The site generator outputs browser-native HTML, CSS and inline SVG with no client JavaScript.</p>
 <div class='scrolltable'><table>
@@ -273,11 +269,8 @@ th{font-weight:400;color:#ffc3cb;background:#2e1016}td{color:#e4dce0}
 </table></div>
 <p>The <a href="https://github.com/itzsouravkumar/bloodcode/blob/main/.github/workflows/desktop.yml">desktop workflow</a> builds on native hosts and uploads preview artifacts. An artifact is available only after its job succeeds. A local ad hoc signature does not provide Developer ID signing or notarization. When <code>MACOS_SIGNING_IDENTITY</code>, <code>APPLE_ID</code>, <code>APPLE_TEAM_ID</code> and <code>APPLE_APP_SPECIFIC_PASSWORD</code> repository secrets are configured, the macOS job signs the app and DMG with Developer ID, enables the hardened runtime and submits both to <code>notarytool</code> with <code>stapler</code>, so Gatekeeper accepts the downloaded files without an override. Without those secrets, the job falls back to ad hoc signing and bundles <code>INSTALL.txt</code> with the quarantine-removal instructions. There are no auto-updater or verified hardware GPU results.</p>
 <h2 id="macos-gatekeeper-and-linux-downloads">macOS Gatekeeper and Linux downloads</h2>
-<p>A downloaded ad hoc signed DMG triggers the macOS warning that Apple could not verify the app or that the developer cannot be verified. This happens because the preview has no Developer ID notarization, not because the signature is invalid (<code>codesign --verify --strict --deep</code> passes). Copy <code>Bloodcode.app</code> to Applications and clear the download quarantine on that copy:</p>
-<pre><code class="language-sh">xattr -dr com.apple.quarantine /Applications/Bloodcode.app
-open /Applications/Bloodcode.app</code></pre>
-<p>Alternatively right-click <code>Bloodcode.app</code> in Finder → <strong>Open</strong> → <strong>Open</strong>, or use System Settings → Privacy &amp; Security → <strong>Open Anyway</strong>. Run <code>make unquarantine</code> to do the same for the local <code>build/Bloodcode.app</code>. To rebuild the published DMG with <code>INSTALL.txt</code>, run <code>make dmg</code>; <code>make sha</code> refreshes <code>docs/downloads/SHA256SUMS.txt</code>.</p>
-<p><code>Bloodcode-linux-arm64.tar.gz</code> is a Linux ARM64 executable archive, not a macOS installer and not a system package. A &quot;Apple could not verify&quot; or &quot;cannot be opened&quot; message on macOS means the wrong platform archive was downloaded. On Linux ARM64 extract it and run <code>./Bloodcode/bloodcode /absolute/path</code>, keeping the sibling <code>lib/</code> directory with the bundled <code>libwgpu_native.so</code>. <code>make linux-package</code> rebuilds it with <code>INSTALL.txt</code>.</p>
+<p>The current Mac preview lacks Developer ID notarization. Verify download provenance before opening it and review <a href="https://support.apple.com/en-us/102445">Apple’s guidance for downloaded apps</a>. If uncertain, leave it blocked. See <a href="../security/">security and checksums</a>.</p>
+<p>On Linux ARM64, extract the archive and run <code>./Bloodcode/bloodcode /absolute/path</code>. Keep the sibling <code>lib/</code> directory containing <code>libwgpu_native.so</code>. Rebuild with <code>make linux-package</code> on a configured host.</p>
 <h2 id="installation-size">Installation size</h2>
 <p>Measured allocated disk blocks (<code>du -sk</code>) of each installed editor on this workspace, from <a href="../data/v3/install_size.csv">install_size.csv</a>:</p>
 <div class='scrolltable'><table>
@@ -318,6 +311,6 @@ open /Applications/Bloodcode.app</code></pre>
 <h2 id="windows">Windows</h2>
 <p>Use Windows 10 or 11 x64, the experimental Windows <a href="https://github.com/anomalyco/blood/blob/v0.0.28/docs/windows-bootstrap.md">Blood SDK</a>, LLVM with clang and lld-link, Visual Studio C++ Build Tools, a recent Windows SDK and PowerShell 7. In a developer shell with blood.exe on PATH, run <code>blood pkg fetch</code>, <code>blood check</code> and <code>blood build --release -o Bloodcode.exe</code>. Git for Windows and clangd must be discoverable for those integrations. The terminal currently assumes the standard Windows system directory. Test paths, dialogs, DirectWrite, keyboard shortcuts and ConPTY on a Windows desktop before distributing.</p>
 <h2 id="landing-page">Landing page</h2>
-<p>Use <code>make website</code> on the configured Mac. Serve <code>docs</code> as the site root with directory indexes, for example <code>python3 -m http.server 8345 --bind 127.0.0.1 --directory docs</code>. Visit <code>http://127.0.0.1:8345/</code> for clean links to the report, raw observations, platform guide and downloads. <a href="https://developer.chrome.com/docs/css-ui/scroll-driven-animations">View timelines</a> animate the exploded diagram and bars on supported browsers. The charts are readable with animations disabled. The landing page highlights two results and expands to show the remaining wins. The full report retains the complete measurements. The page embeds <a href="https://lucide.dev/license">Lucide</a> paths and uses locally hosted IBM Plex Mono. Their notices are in docs/assets. The SDK and renderer notices ship with desktop packages.</p>
+<p>Use <code>make website</code> on the configured Mac. Serve <code>docs</code> as the site root with directory indexes, for example <code>python3 -m http.server 8345 --bind 127.0.0.1 --directory docs</code>. Visit <code>http://127.0.0.1:8345/</code> for clean links to the report, raw observations, platform guide and downloads. <a href="https://developer.chrome.com/docs/css-ui/scroll-driven-animations">View timelines</a> animate the exploded diagram and bars on supported browsers. The charts are readable with animations disabled. The landing page counts strict leads across the recorded comparison. The full report retains the complete measurements. The page embeds <a href="https://lucide.dev/license">Lucide</a> paths and uses locally hosted IBM Plex Mono. Their notices are in docs/assets. The SDK and renderer notices ship with desktop packages.</p>
 
 <footer><a href="#top">↑ Top</a><a href="../#bench">Compare editors</a><a href="../#build">Downloads</a></footer></main></body></html>

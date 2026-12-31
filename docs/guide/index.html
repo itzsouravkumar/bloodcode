@@ -104,6 +104,8 @@ article svg.lucide{width:21px;height:21px;position:absolute;left:0;top:3px}
 .sectionhead{border-bottom:1px dashed var(--line)}
 .frame a:not(.brand){color:#ff6978}.frame a:hover{color:white}
 .plots{padding-top:25px}
+.plots .takeaway{font:300 clamp(20px,2.2vw,32px)/1.45 system-ui;letter-spacing:-.035em;color:var(--ink);margin:12px 0 30px}
+.takeaway strong{font-weight:400;white-space:nowrap;color:#ff5266}
 .bench-bar{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:flex-start;margin:4px 0 24px}
 .legend{display:flex;flex-wrap:wrap;gap:18px;font-size:12px;color:#cfc2c6}
 .legend span{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
@@ -121,12 +123,6 @@ article svg.lucide{width:21px;height:21px;position:absolute;left:0;top:3px}
 .metric small{white-space:nowrap;font-size:11px;color:#cfafb4}
 .chart .col-head p{font-size:11px;line-height:1.45;color:var(--dim);margin:4px 0 0;max-width:none}
 .col-plot{position:relative;height:300px;display:flex;align-items:flex-end;gap:0;margin-top:auto;border-bottom:1px solid #5a3c44;overflow:visible}
-.datum{position:absolute;left:0;right:0;border-top:1px dashed #ffd8de45;z-index:2;pointer-events:none}
-.delta{position:absolute;left:0;width:33.333%;padding:0 4px 10px 8px;z-index:4;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;line-height:1}
-.delta.lift{padding-bottom:32px}
-.delta .pct{font:200 clamp(26px,2.2vw,36px)/.95 system-ui,sans-serif;letter-spacing:-.05em;color:#f7ecef;white-space:nowrap;font-variant-numeric:tabular-nums}
-.delta .pct i{font-style:normal;font-size:.58em;margin-left:2px;color:#ff4c60;vertical-align:baseline}
-.delta small{font:300 10px/1.3 var(--mono);color:#c5b2b8;margin-top:4px;white-space:nowrap}
 .col-bar{position:relative;flex:1;height:100%;min-width:0}
 .vfill{position:absolute;left:0;right:0;bottom:0;display:block;transform-origin:bottom;z-index:1}
 .vval{position:absolute;left:0;right:0;text-align:center;font:500 11.5px/1.2 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;z-index:3;pointer-events:none;letter-spacing:-.03em}
@@ -237,20 +233,49 @@ th{font-weight:400;color:#ffc3cb;background:#2e1016}td{color:#e4dce0}
 .readnav{display:flex;gap:16px;flex-wrap:wrap;align-items:center;border-bottom:1px dashed var(--line);padding-bottom:22px}
 .readnav .brand{color:white}
 </style></head><body id="top">
-<main class="guide"><div class="readnav"><a class="brand" href="../"><svg viewBox="0 0 32 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#ff233e" d="M16 0 31 20H1ZM1 22H31L28 27H4ZM6 29H26L21 33H11Z"/></svg> Bloodcode</a><a href="../guide/">Guide</a><a href="../report/">Report</a><a href="../data/">Raw data</a><a href="../platforms/">Platforms</a></div>
+<main class="guide"><div class="readnav"><a class="brand" href="../"><svg viewBox="0 0 32 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#ff233e" d="M16 0 31 20H1ZM1 22H31L28 27H4ZM6 29H26L21 33H11Z"/></svg> Bloodcode</a><a href="../guide/">Guide</a><a href="../report/">Report</a><a href="../data/">Raw data</a><a href="../platforms/">Platforms</a><a href="../contributing/">Contribute</a></div>
 <h1 id="bloodcode">Bloodcode</h1>
-<p>A native code editor written completely in <a href="https://github.com/anomalyco/blood">Blood</a>.</p>
-<p>Fast startup, low memory, small binary — built from scratch without Electron or an extension host. Currently a <strong>0.0.1 developer preview</strong> for macOS (Apple Silicon) and Linux (ARM64).</p>
-<p><a href="#downloads">Downloads</a> · <a href="../report/">Performance</a> · <a href="../architecture/">Architecture</a> · <a href="../platforms/">Platforms</a> · <a href="../security/">Security</a></p>
-<hr>
-<h2 id="highlights">Highlights</h2>
-<ul>
-<li><strong>Tiny footprint</strong> — <code>2.6 MiB</code> installed on macOS (<code>1.72 MiB</code> DMG) and <code>11.3 MiB</code> on Linux ARM64 (<code>4.31 MiB</code> tarball).</li>
-<li><strong>Fast and light</strong> — <code>312 ms</code> returning launch, <code>82.14 MiB</code> memory footprint at 8 seconds, and <code>0.38 s</code> CPU on Apple M4 opening 681 Blood source files.</li>
-<li><strong>Built for real work</strong> — multi-tab editing, syntax highlighting, Quick Open, background filtered search, built-in terminal (PTY), read-only Git views, Blood compiler diagnostics, and <code>clangd</code>.</li>
-<li><strong>Workspace trust</strong> — external tools (Git, shell, builds, LSP) stay disabled until you explicitly trust a folder.</li>
-</ul>
-<p>Read the full <a href="../report/">performance report</a> for methodology, trade-offs, and raw data.</p>
+<p>A native editor for mixed-language projects, written in <a href="https://github.com/anomalyco/blood">Blood</a>. Open a folder, find a file and make an edit before deciding whether to let the project run tools.</p>
+<p><strong>Developer preview 0.0.1</strong> · Independent community project · Blood 0.0.28</p>
+<p><a href="#downloads">Downloads</a> · <a href="#build-from-source">Build</a> · <a href="../idea/">Project idea</a> · <a href="../contributing/">Contributing</a> · <a href="../security/">Security</a></p>
+<h2 id="try-it-in-a-project">Try it in a project</h2>
+<ol>
+<li>Open a folder with <strong>⌘⇧O</strong> or <strong>Ctrl+Shift+O</strong>. Use <strong>⌘P</strong> or <strong>Ctrl+P</strong> to find a file by name.</li>
+<li>Edit UTF-8 text in multiple tabs and search saved files across the workspace. Use <strong>F1</strong> to explore available commands.</li>
+<li>In a trusted folder, open the terminal with <strong>Ctrl+T</strong> to run your own toolchain. Use the command palette for Git status, diff and history.</li>
+</ol>
+<p>Bloodcode can edit projects in any language. Built-in check, test and build commands target Blood. C and C++ integration uses an installed clangd. Other language servers have varying coverage. See <a href="../architecture/">language support</a>.</p>
+<h2 id="built-with-blood">Built with Blood</h2>
+<p>The editor, benchmark tools and website generator are written in Blood. The desktop UI and terminal packages use native bindings. The editor runs without an embedded browser or extension host.</p>
+<div class='scrolltable'><table>
+<thead>
+<tr>
+<th>Explore</th>
+<th>What to look for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/itzsouravkumar/bloodcode/blob/main/src/application.blood">Application state</a></td>
+<td>Tabs, background replies and workspace changes</td>
+</tr>
+<tr>
+<td><a href="https://github.com/itzsouravkumar/bloodcode/blob/main/src/editor/buffer.blood">Text buffer</a></td>
+<td>Line edits, selections and undo</td>
+</tr>
+<tr>
+<td><a href="https://github.com/itzsouravkumar/bloodcode/blob/main/src/ui/viewport.blood">Viewport</a></td>
+<td>Visible text and cached syntax spans</td>
+</tr>
+<tr>
+<td><a href="https://github.com/itzsouravkumar/bloodcode/blob/main/src/workspace/index.blood">Workspace index</a></td>
+<td>Filtering files during literal search</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="performance">Performance</h2>
+<p>Bloodcode led Zed and VS Code on <strong>8 of 14 measured metrics</strong> in the recorded comparison. Returning launches took 312 ms to show a window, with an 82.14 MiB median footprint at eight seconds. VS Code had the lowest median typing latency and Zed discovered the project files first. The editors start different services.</p>
+<p><a href="../report/">All results and limitations</a> · <a href="../data/v3/stdlib.csv">Launch samples</a> · <a href="../data/v3/interaction.csv">Interaction summary</a></p>
 <h2 id="downloads">Downloads</h2>
 <div class='scrolltable'><table>
 <thead>
@@ -282,12 +307,7 @@ th{font-weight:400;color:#ffc3cb;background:#2e1016}td{color:#e4dce0}
 </tr>
 </tbody>
 </table></div>
-<p><strong>Opening on macOS</strong></p>
-<p>The preview DMG is ad hoc signed and not notarized yet. If Gatekeeper blocks it, open <strong>System Settings → Privacy &amp; Security</strong> and click <strong>Open Anyway</strong>, or run:</p>
-<pre><code class="language-sh">xattr -dr com.apple.quarantine ~/Downloads/Bloodcode-macos-arm64.dmg</code></pre>
-<p>After dragging <code>Bloodcode.app</code> to Applications:</p>
-<pre><code class="language-sh">xattr -dr com.apple.quarantine /Applications/Bloodcode.app
-open /Applications/Bloodcode.app</code></pre>
+<p>Compare your download with the published checksum. The Mac preview is ad hoc signed and has no notarization. If you cannot verify its origin, leave the app blocked. See the <a href="../platforms/">platform guide</a> for source builds and experimental targets.</p>
 <p><strong>Linux ARM64</strong></p>
 <p>Extract the archive and keep the sibling <code>lib/</code> folder alongside the binary (contains <code>libwgpu_native.so</code>):</p>
 <pre><code class="language-sh">tar -xzf Bloodcode-linux-arm64.tar.gz
@@ -296,10 +316,12 @@ cd Bloodcode
 <p>See <a href="../platforms/">PLATFORMS.md</a> for dependencies and Windows / Linux x86-64 status.</p>
 <h2 id="build-from-source">Build from source</h2>
 <p>Requires an Apple Silicon Mac with Xcode Command Line Tools, Git, <code>curl</code>, and <code>make</code> (macOS 15+). The first run downloads the pinned <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.28">Blood 0.0.28 SDK</a> into <code>.toolchain/sdk</code>.</p>
-<pre><code class="language-sh">make deps
+<pre><code class="language-sh">git clone https://github.com/itzsouravkumar/bloodcode.git
+cd bloodcode
+make sources deps
 make check test lint
 make run</code></pre>
-<p>Common targets:</p>
+<h3 id="common-targets">Common targets</h3>
 <div class='scrolltable'><table>
 <thead>
 <tr>
@@ -334,7 +356,7 @@ make run</code></pre>
 </tr>
 </tbody>
 </table></div>
-<p>Launch a specific folder or file from the shell:</p>
+<h3 id="launch-a-folder-or-file">Launch a folder or file</h3>
 <pre><code class="language-sh">./build/Bloodcode.app/Contents/MacOS/Bloodcode .
 ./build/Bloodcode.app/Contents/MacOS/Bloodcode src/main.blood</code></pre>
 <p>Set <code>BLOODCODE_COMPILER</code> to an absolute path if <code>blood</code> is not discoverable on <code>PATH</code>.</p>
@@ -404,6 +426,10 @@ make run</code></pre>
 </table></div>
 <h2 id="scope">Scope</h2>
 <p>This is an early preview focused on a clean, small core. It does not yet include an extension host, multi-cursor editing, split editors, an integrated debugger, AI features, or crash-recovery journals. Unsaved buffers are volatile.</p>
+<h2 id="get-involved">Get involved</h2>
+<p>Read the <a href="../contributing/">contribution guide</a> to reproduce a bug, propose a workflow or test a change. The <a href="../idea/">project idea</a> explains what this preview explores. Report security concerns <a href="../security/">privately</a>.</p>
+<h2 id="licensing">Licensing</h2>
+<p>Bloodcode is an independent project. This repository currently has no project-wide license. The <a href="https://github.com/anomalyco/blood/blob/v0.0.28/LICENSE">Blood license</a> covers the upstream project. Bundled dependencies retain their own notices.</p>
 <h2 id="docs">Docs</h2>
 <ul>
 <li><a href="../report/">Performance report</a> — comparisons, optimization trials, and methodology</li>

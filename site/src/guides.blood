@@ -6,7 +6,7 @@ const RESULTS: str = "benchmarks/results/"
 // Directory URLs work on static hosts, in subpaths and on the development server.
 fn clean_urls(source: str) -> str {
     let out = source.clone()
-    for page in ["guide","architecture","report","security","platforms","protocol","data"] {
+    for page in ["guide","architecture","report","security","platforms","protocol","data","contributing","idea"] {
         out = out.replace("href=\"$page.html","href=\"$page/").replace("href='$page.html","href='$page/")
     }
     out.replace("href=\"index.html","href=\"./").replace("href='index.html","href='./")
@@ -14,7 +14,7 @@ fn clean_urls(source: str) -> str {
 
 fn publish(page: str, body: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     let html = clean_urls(guide_page(page,body))
-    for prefix in ["assets/","downloads/","data/","./","guide/","architecture/","report/","security/","platforms/","protocol/"] {
+    for prefix in ["assets/","downloads/","data/","./","guide/","architecture/","report/","security/","platforms/","protocol/","contributing/","idea/"] {
         html = html.replace("href=\"$prefix","href=\"../$prefix").replace("href='$prefix","href='../$prefix")
     }
     html = html.replace("url(assets/","url(../assets/").replace(".././","../")
@@ -41,7 +41,7 @@ th{font-weight:400;color:#ffc3cb;background:#2e1016}td{color:#e4dce0}
 .readnav{display:flex;gap:16px;flex-wrap:wrap;align-items:center;border-bottom:1px dashed var(--line);padding-bottom:22px}
 .readnav .brand{color:white}
 </style></head><body id="top">
-<main class="guide"><div class="readnav"><a class="brand" href="index.html">@MARK@ Bloodcode</a><a href="guide.html">Guide</a><a href="report.html">Report</a><a href="data.html">Raw data</a><a href="platforms.html">Platforms</a></div>
+<main class="guide"><div class="readnav"><a class="brand" href="index.html">@MARK@ Bloodcode</a><a href="guide.html">Guide</a><a href="report.html">Report</a><a href="data.html">Raw data</a><a href="platforms.html">Platforms</a><a href="contributing.html">Contribute</a></div>
 @BODY@
 <footer><a href="#top">↑ Top</a><a href="index.html#bench">Compare editors</a><a href="index.html#build">Downloads</a></footer></main></body></html>"##
         .replace("@TITLE@",title).replace("@STYLE@",style()).replace("@MARK@",mark()).replace("@BODY@",body)
@@ -50,6 +50,7 @@ th{font-weight:400;color:#ffc3cb;background:#2e1016}td{color:#e4dce0}
 fn guide_links(input: str) -> str {
     input.replace("](../../PLATFORMS.md)","](platforms.html)").replace("](../results/","](data/")
         .replace("](../report/","]($REPO/blob/main/benchmarks/report/")
+        .replace("](CONTRIBUTING.md)","](contributing.html)").replace("](IDEA.md)","](idea.html)")
         .replace("](README.md)","](guide.html)").replace("](BENCHMARKS.md)","](report.html)")
         .replace("](ARCHITECTURE.md)","](architecture.html)").replace("](SECURITY.md)","](security.html)")
         .replace("](PLATFORMS.md)","](platforms.html)").replace("](docs/downloads/","](downloads/")
@@ -61,18 +62,6 @@ fn guide_links(input: str) -> str {
         .replace("](.github/","]($REPO/blob/main/.github/")
 }
 
-fn filter_interaction_csv(source: str) -> str {
-    let out = "editor,insert_p95_ms,frame_gap_p95_ms,frame_gaps\n"
-    let lines = source.trim().split("\n")
-    for i in 1..lines.len() {
-        let f = lines[i].split(",")
-        if f.len() == 12 {
-            out.push("${f[0]},${f[2]},${f[6]},${f[11]}\n")
-        }
-    }
-    move out
-}
-
 fn copy_data_list(mut html: str, id: str, title: str, dir: str, names: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     std.sys.Fs.make_dir_all("docs/data/$dir")?
     let attr = if id == "" { "" } else { " id='$id'" }
@@ -81,8 +70,7 @@ fn copy_data_list(mut html: str, id: str, title: str, dir: str, names: Vec<str>)
         let path = "$dir$name"
         let clean = name.replace("&","&amp;").replace("'","&#39;").replace("<","&lt;").replace(">","&gt;")
         let content = std.sys.Fs.read_text("$RESULTS$path")?
-        let out = if path == "v3/interaction.csv" { filter_interaction_csv(content) } else { move content }
-        std.sys.write_text("docs/data/$path", out)?
+        std.sys.write_text("docs/data/$path", content)?
         html.push("<a download href='data/$dir$clean'>↓ $clean</a>")
     }
     html.push("</div>")
@@ -102,8 +90,8 @@ fn guides() needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
         "performance.csv", "performance.svg", "search.csv", "workers.csv",
     ])?
     publish("data",files)?
-    let pages = ["guide","report","architecture","platforms","security","protocol"]
-    let sources = ["README","BENCHMARKS","ARCHITECTURE","PLATFORMS","SECURITY","benchmarks/x11/README"]
+    let pages = ["guide","report","architecture","platforms","security","protocol","contributing","idea"]
+    let sources = ["README","BENCHMARKS","ARCHITECTURE","PLATFORMS","SECURITY","benchmarks/x11/README","CONTRIBUTING","IDEA"]
     for k in 0..pages.len() {
         let page = pages[k]
         let source = std.sys.Fs.read_text("${sources[k]}.md")?

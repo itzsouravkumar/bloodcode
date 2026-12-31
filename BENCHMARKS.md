@@ -2,9 +2,9 @@
 
 *31 December 2026 · Bloodcode 0.0.1 preview · Zed 1.33.0 · VS Code 1.151.1 · Blood 0.0.28*
 
-Bloodcode starts fast and stays light. On an Apple M4 opening the 681-file Blood standard library, it put a window on screen in **312 ms** on a returning launch and settled at **82.14 MiB** after eight seconds — 46.2% faster and 48.6% smaller than Zed, and 51.3% faster and 94.2% smaller than VS Code.
+Bloodcode led on **8 of 14 metrics** in this sample. Six describe startup and resource use. Two describe the slow end of insertion times and gaps between scroll updates. Each metric counts once, including correlated measurements. Ties do not count as wins. Only the scroll rate favors higher values. Installation size and internal optimization trials are separate.
 
-Those numbers come from a small, focused editor with far fewer active background services than Zed or VS Code, measured on real local hardware rather than synthetic marketing setups. Every chart below links straight to the raw observations underneath it.
+The editors start different services. A visible window can precede an editable file. Directory reads measure discovery, not language-server readiness.
 
 [Launch data](benchmarks/results/v3/stdlib.csv) · [Optimization data](benchmarks/results/v3/changes.csv) · [Report datasets](benchmarks/results/v3/)
 
@@ -26,16 +26,24 @@ Tested on an Apple M4 with 16 GiB RAM running macOS 27.3.1. Each editor opened t
 
 Resource figures are medians of the three returning launches sampled at eight seconds, summing live processes in each editor's tree. RSS counts shared pages per process, and CPU sums across cores. All 12 runs completed with full process accounting — see [launch.csv](benchmarks/results/v3/launch.csv) for full ranges and [resamples.csv](benchmarks/results/v3/resamples.csv) for the empty retry log.
 
-## Typing and scrolling
+## Typing, scrolling and discovery
 
 ![Typing and scrolling tail latency on Linux](benchmarks/results/v3/interaction.svg)
 
 | Metric | Bloodcode | Zed | VS Code |
 |---|---:|---:|---:|
+| Insertion median (ms) | 18.93 | 16.87 | 15.96 |
+| Backspace median (ms) | 18.56 | 17.18 | 14.89 |
+| Backspace p95 (ms) | 20.15 | 40.01 | 18.43 |
+| Visible updates per second | 59.31 | 48.98 | 59.64 |
+| First directory read (ms) | 175.57 | 114.03 | 3,889.77 |
+| All 20 directories read (ms) | 175.57 | 132.56 | 3,894.69 |
 | Insertion p95 (ms) | 20.79 | 34.97 | 21.22 |
 | Frame gap p95 (ms) | 18.63 | 35.97 | 19.42 |
 
-In this sample, Bloodcode posted the tightest tail latency on both character insertion and the gap between visible scroll frames.
+VS Code had the lowest median insertion and deletion latency. Zed finished directory discovery first. Bloodcode recorded the lowest insertion p95 and frame gap p95. The observed scroll rates for Bloodcode and VS Code were within 0.33 updates per second.
+
+One VS Code tree run had no reads before Quick Open at six seconds. The other two reads finished before the cutoff, so the larger of those times determines the three-run median. See the [session logs](https://github.com/itzsouravkumar/bloodcode/tree/main/benchmarks/results/v3/linux).
 
 Input and scrolling ran inside an offline Ubuntu 26.04 ARM64 VM (4 vCPUs, 3,500 MiB RAM) using Xvfb at 1,400 × 900 with Mesa 26.2.4 software rendering. Each editor received the same 6,000-line fixture over three launches in rotating order, pooling 60 insertions and nine three-second scroll runs. Timing runs from event dispatch to a visible pixel change, so it includes observer overhead and leaves out physical display latency.
 
@@ -109,11 +117,11 @@ You can override the default with `BLOOD_JOBS` (for example `make run-low-memory
 
 - Each panel uses its own zero-based linear scale. No combined score is calculated, and macOS and Linux timings are never divided by one another.
 - Hardware display latency, full semantic indexing across large repositories, and broad language-server benchmarks are not yet covered here.
-- Security guarantees and limits live separately in [SECURITY.md](SECURITY.md) rather than inside a speed chart.
+- See [SECURITY.md](SECURITY.md) for the editor’s safeguards and limitations.
 
 ## Reproduce
 
-Run `make charts website` to validate saved samples and rebuild every chart and page from scratch. To collect fresh measurements on a configured Mac (keeping outputs in a separate folder):
+Run `make charts website` to validate the saved performance samples and regenerate the site. The following commands collect fresh measurements on a configured Mac. Keep new results separate from the published data.
 
 ```sh
 make sources deps package driver workloads reporter

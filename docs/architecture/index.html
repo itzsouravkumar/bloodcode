@@ -104,6 +104,8 @@ article svg.lucide{width:21px;height:21px;position:absolute;left:0;top:3px}
 .sectionhead{border-bottom:1px dashed var(--line)}
 .frame a:not(.brand){color:#ff6978}.frame a:hover{color:white}
 .plots{padding-top:25px}
+.plots .takeaway{font:300 clamp(20px,2.2vw,32px)/1.45 system-ui;letter-spacing:-.035em;color:var(--ink);margin:12px 0 30px}
+.takeaway strong{font-weight:400;white-space:nowrap;color:#ff5266}
 .bench-bar{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:flex-start;margin:4px 0 24px}
 .legend{display:flex;flex-wrap:wrap;gap:18px;font-size:12px;color:#cfc2c6}
 .legend span{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
@@ -121,12 +123,6 @@ article svg.lucide{width:21px;height:21px;position:absolute;left:0;top:3px}
 .metric small{white-space:nowrap;font-size:11px;color:#cfafb4}
 .chart .col-head p{font-size:11px;line-height:1.45;color:var(--dim);margin:4px 0 0;max-width:none}
 .col-plot{position:relative;height:300px;display:flex;align-items:flex-end;gap:0;margin-top:auto;border-bottom:1px solid #5a3c44;overflow:visible}
-.datum{position:absolute;left:0;right:0;border-top:1px dashed #ffd8de45;z-index:2;pointer-events:none}
-.delta{position:absolute;left:0;width:33.333%;padding:0 4px 10px 8px;z-index:4;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;line-height:1}
-.delta.lift{padding-bottom:32px}
-.delta .pct{font:200 clamp(26px,2.2vw,36px)/.95 system-ui,sans-serif;letter-spacing:-.05em;color:#f7ecef;white-space:nowrap;font-variant-numeric:tabular-nums}
-.delta .pct i{font-style:normal;font-size:.58em;margin-left:2px;color:#ff4c60;vertical-align:baseline}
-.delta small{font:300 10px/1.3 var(--mono);color:#c5b2b8;margin-top:4px;white-space:nowrap}
 .col-bar{position:relative;flex:1;height:100%;min-width:0}
 .vfill{position:absolute;left:0;right:0;bottom:0;display:block;transform-origin:bottom;z-index:1}
 .vval{position:absolute;left:0;right:0;text-align:center;font:500 11.5px/1.2 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;z-index:3;pointer-events:none;letter-spacing:-.03em}
@@ -237,7 +233,7 @@ th{font-weight:400;color:#ffc3cb;background:#2e1016}td{color:#e4dce0}
 .readnav{display:flex;gap:16px;flex-wrap:wrap;align-items:center;border-bottom:1px dashed var(--line);padding-bottom:22px}
 .readnav .brand{color:white}
 </style></head><body id="top">
-<main class="guide"><div class="readnav"><a class="brand" href="../"><svg viewBox="0 0 32 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#ff233e" d="M16 0 31 20H1ZM1 22H31L28 27H4ZM6 29H26L21 33H11Z"/></svg> Bloodcode</a><a href="../guide/">Guide</a><a href="../report/">Report</a><a href="../data/">Raw data</a><a href="../platforms/">Platforms</a></div>
+<main class="guide"><div class="readnav"><a class="brand" href="../"><svg viewBox="0 0 32 34" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#ff233e" d="M16 0 31 20H1ZM1 22H31L28 27H4ZM6 29H26L21 33H11Z"/></svg> Bloodcode</a><a href="../guide/">Guide</a><a href="../report/">Report</a><a href="../data/">Raw data</a><a href="../platforms/">Platforms</a><a href="../contributing/">Contribute</a></div>
 <h1 id="technical-feasibility-and-compatibility">Technical feasibility and compatibility</h1>
 <h2 id="what-the-prototype-establishes">What the prototype establishes</h2>
 <p>A custom editor, native window, live terminal and compiler workflow can run in one Blood application on Apple Silicon. The release target is <code>bloodcode.main</code>. The independent <code>editorperf.main</code> entry exercises the same code during measurement. There is no embedded browser, editor widget, JavaScript runtime or application code in a second implementation language. The Makefile handles toolchain acquisition, builds, signing and launching. The property list supplies macOS metadata.</p>

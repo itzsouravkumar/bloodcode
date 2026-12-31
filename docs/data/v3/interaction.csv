@@ -1,4 +1,4 @@
-editor,insert_p95_ms,frame_gap_p95_ms,frame_gaps
-Bloodcode,20.79,18.63,1582
-Zed,34.97,35.97,1286
-VSCode,21.22,19.42,1594
+editor,insert_p50_ms,insert_p95_ms,backspace_p50_ms,backspace_p95_ms,fps_p50,frame_gap_p95_ms,first_read_ms,all_read_ms,wheel_events,scroll_polls,frame_gaps
+Bloodcode,18.93,20.79,18.56,20.15,59.31,18.63,175.57,175.57,1617,16859,1582
+Zed,16.87,34.97,17.18,40.01,48.98,35.97,114.03,132.56,1620,13917,1286
+VSCode,15.96,21.22,14.89,18.43,59.64,19.42,3889.77,3894.69,1620,20437,1594

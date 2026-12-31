@@ -1,8 +1,28 @@
-# Security and reliability in this preview
+# Bloodcode security policy
 
-Bloodcode is a local editor running with the current user's permissions. Run builds and tests only on projects you trust. Published preview builds are ad hoc signed and have no notarization, tool sandbox or independent security audit. There is no security score or ranking against other editors.
+## Report a vulnerability privately
 
-On macOS, Gatekeeper blocks a downloaded ad hoc signed app with an "Apple could not verify" or "developer cannot be verified" warning. The `INSTALL.txt` bundled in the DMG documents the local override (`xattr -dr com.apple.quarantine /Applications/Bloodcode.app`, or right-click → Open). This removes the quarantine flag from that copy; it does not change the code signature. CI can produce Developer ID signed, notarized and stapled artifacts when Apple signing secrets are configured; those require no quarantine override. Verify `codesign --verify --strict --deep` and the SHA-256 sums in `docs/downloads/SHA256SUMS.txt` before allowing any downloaded build.
+Keep technical details out of public issues, comments and pull requests. If GitHub shows **Report a vulnerability** on the [Bloodcode Security tab](https://github.com/itzsouravkumar/bloodcode/security), use that private form.
+
+If no private form is available, [request a private contact](https://github.com/itzsouravkumar/bloodcode/issues/new?template=contact.md) using only the supplied message. This request is public. Wait for the repository owner to confirm a private channel before sharing any details.
+
+Include the affected version or commit, OS and architecture, whether the folder was trusted, a minimal synthetic example, the expected boundary and the observed impact. Remove access tokens, personal paths, private source and unrelated logs. Share only what is necessary to reproduce the problem.
+
+For issues reproducible in the Blood compiler, runtime or upstream packages independently, follow [Blood’s security policy](https://github.com/anomalyco/blood/security/policy). Bloodcode has a separate maintainer. If the cause is unclear, start with the project where you observed the behavior.
+
+## Preview coverage
+
+The current preview and main branch are the reference points for triage. Include reports affecting older downloads if people may still be exposed. There is no guaranteed backport schedule or response time.
+
+Examples in scope include a tool starting without approval, writes outside the intended destination, sensitive information appearing in generated reports and changes to a distributed artifact. Please use disposable projects and accounts you control.
+
+## Before running a build
+
+Bloodcode runs with your account’s permissions. The preview has no independent security audit. Workspace approval controls when developer tools start. It does not sandbox them.
+
+Compare the file with [published checksums](docs/downloads/SHA256SUMS.txt) from a trusted checkout. Use `shasum -a 256 Bloodcode-macos-arm64.dmg` or `sha256sum Bloodcode-linux-arm64.tar.gz` as appropriate. A matching digest checks file contents. Anyone able to replace both the download and the checksum could still deceive that check.
+
+The Mac preview is ad hoc signed without notarization. Review [Apple’s guidance](https://support.apple.com/en-us/102445) if an app is blocked. Leave it blocked if its origin or integrity is uncertain.
 
 ## Boundaries
 

@@ -35,24 +35,6 @@ fn plot(heading: str, desc: str, labels: Vec<str>, vals: Vec<str>, unit: str) ->
     let higher = unit == "FPS"
     let direction = if higher { "↑ Higher" } else { "↓ Lower" }
     let html = "<div class='chart'><div class='col-head'><div class='metric'><h3>$heading</h3><small>$unit · $direction</small></div><p>$desc</p></div><div class='col-plot'>"
-    let bc_bp = (nums[0] * 10000.0 / high + 0.5).to_u64()
-    if nums.len() == 3 && leads(vals,higher) {
-        let runner_idx = if higher {
-            if nums[1] >= nums[2] { 1u64 } else { 2u64 }
-        } else {
-            if nums[1] <= nums[2] { 1u64 } else { 2u64 }
-        }
-        let runner = nums[runner_idx]
-        let diff_pct = if higher {
-            ((nums[0] - runner) * 100.0 / runner + 0.5).to_u64()
-        } else {
-            ((runner - nums[0]) * 100.0 / runner + 0.5).to_u64()
-        }
-        let arrow = if higher { "↗" } else { "↘" }
-        let lift = if bc_bp < 1800 { " lift" } else { "" }
-        html.push("<span class='datum' style='bottom:${pct_str(bc_bp)}%' aria-hidden='true'></span>")
-        html.push("<div class='delta$lift' style='bottom:${pct_str(bc_bp)}%'><span class='pct'>${diff_pct}%<i>$arrow</i></span><small>vs ${labels[runner_idx]}</small></div>")
-    }
     let bases = ["#e31c35","#781e2c","#3d1c24"]
     let caps = ["#e31c35","#b8283e","#6a2a39"]
     let html_labels = "<div class='col-labels'>"
@@ -122,7 +104,7 @@ fn graphs() -> Option<str> needs { std.sys.Fs } {
         let card = plot(names[i],captions[i],labels,vals,units[i])?
         if leads(vals,units[i] == "FPS") { wins.push(move card) }
     }
-    let plots = "<div class='bench-bar'><div class='legend' aria-label='Editors'><span><i class='sw0'></i>Bloodcode</span><span><i class='sw1'></i>Zed</span><span><i class='sw2'></i>VS Code</span><span class='leg-cap'><i class='swcap'></i>Above Bloodcode</span></div></div><div class='plotsgrid'>"
+    let plots = "<p class='takeaway'>Bloodcode led Zed and VS Code in <strong>${wins.len()} of ${names.len()}</strong> measured benchmarks.</p><div class='bench-bar'><div class='legend' aria-label='Editors'><span><i class='sw0'></i>Bloodcode</span><span><i class='sw1'></i>Zed</span><span><i class='sw2'></i>VS Code</span><span class='leg-cap'><i class='swcap'></i>Above Bloodcode</span></div></div><div class='plotsgrid'>"
     for card in wins {
         plots.push(card)
     }
@@ -174,5 +156,5 @@ test "plots require valid samples and use proportional lengths" {
     assert faster.contains("↑ Higher") && faster.contains("VS Code")
     assert plot("x","y",["a","b"],["1","4"],"ms").unwrap_or("").contains("height:25.00%")
     let lead = plot("Footprint","test",["Bloodcode","Zed","VS Code"],["100","200","400"],"MiB").unwrap_or("")
-    assert lead.contains("50%<i>↘</i>") && lead.contains("vs Zed")
+    assert lead.contains("height:25.00%") && !lead.contains("class='delta")
 }
